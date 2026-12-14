@@ -103,6 +103,7 @@ PR body must include:
 - **Summary**: what was built (3–5 bullet points)
 - **Issue**: link to the Jira issue if $ARGUMENTS contains a key
 - **Test plan**: checklist of what to verify manually
+- **Claude session**: `Claude session: <id>`, where `<id>` is `$CLAUDE_CODE_SESSION_ID` (bash) or `$env:CLAUDE_CODE_SESSION_ID` (PowerShell). Add `Resume: claude --resume <id>` below it. Never omit it. It lets a later session fixing review comments find this one.
 - Generator credit
 
 ---
