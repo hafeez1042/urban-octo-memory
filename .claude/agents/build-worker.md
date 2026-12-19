@@ -50,8 +50,15 @@ pnpm lint
 pnpm check-types
 pnpm --filter @services/core test
 pnpm --filter @frontend/web test
-pnpm --filter @frontend/web test:e2e
+pnpm test:e2e:changed
 ```
+
+`test:e2e:changed` runs only the Playwright specs your change affects (your feature's
+specs, specs referencing changed mocks/hooks/services, the smoke spec for shared shell
+changes). Do **not** run the full `test:e2e` suite — that is the job of the plan's
+`e2e-checkpoint` tasks and the final gate. Exception: if the task itself is
+`type: "e2e-checkpoint"`, run the full `pnpm --filter @frontend/web test:e2e` and fix every
+failure.
 
 (Use `pnpm test:db:up` first if the DB is not running.) Fix the code, never the test —
 unless the test encodes a wrong expectation; say so in DECISIONS. Never `.skip`, `.only`,

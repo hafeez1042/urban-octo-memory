@@ -77,7 +77,7 @@ Workers always read the **repo copies**.
   "id": "T-010",
   "title": "Appraisal cycles — CRUD API + list/detail pages",
   "phase": "P2",
-  "type": "foundation | feature | fix | final",
+  "type": "foundation | feature | e2e-checkpoint | fix | final",
   "deps": ["T-003"],
   "entities": ["AppraisalCycle"],
   "tables": ["appraisal_cycles"],
@@ -133,7 +133,7 @@ Spawn one `general-purpose` agent with this brief (fill in paths):
 >   earlier ids only.
 > - Start with foundation tasks: (a) Playwright setup in `frontend/web`
 >   (`playwright.config.ts`, `e2e/fixtures/auth.ts` + `api.ts`, `test:e2e` script, one smoke
->   spec) per `rules/testing/playwright-e2e.md`; (b) design tokens, self-hosted fonts and base
+>   spec named `e2e/smoke.spec.ts`) per `rules/testing/playwright-e2e.md`; (b) design tokens, self-hosted fonts and base
 >   styles extracted from the UI reference per `rules/frontend/styling.md`; (c) app shell —
 >   layout, navigation, routing, auth/role context matching the UI; (d) lookup / reference
 >   data tables and seeders.
@@ -143,6 +143,10 @@ Spawn one `general-purpose` agent with this brief (fill in paths):
 >   in the schema must map to exactly one owning task (`tables`). List any unmapped item in
 >   PLAN.md under "Gaps".
 > - Acceptance criteria are concrete and testable, quoted or paraphrased from the plan.
+> - E2E checkpoints: per-task gates run only the affected Playwright specs, so add a
+>   `type: "e2e-checkpoint"` task at the end of each phase that has UI (deps = every task
+>   in that phase). Its job: run the full `test:e2e` suite and fix any regression. Title
+>   `E2E regression — <phase>`. Skip phases with no UI.
 > - Last task: `type: "final"` — full regression, docs (README run instructions), cleanup.
 > - Ambiguities: choose, and append to `.pm/decisions.md`.
 > Return only: task count, phase list, gaps.
@@ -190,7 +194,8 @@ git add -A
 git commit -m "feat(<id>): <title>" -m "<2-4 line summary: entities, screens, tests>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-Use `fix(<id>)` for fix tasks, `chore(<id>)` for foundation tooling. Never `--no-verify`;
+Use `fix(<id>)` for fix tasks, `test(<id>)` for e2e-checkpoint tasks, `chore(<id>)` for
+foundation tooling. Never `--no-verify`;
 if a hook fails, send the failure to the worker as a finding.
 
 **Run budget (headless only)** — after **3 committed tasks** in this run, or if your context

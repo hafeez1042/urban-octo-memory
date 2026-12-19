@@ -99,6 +99,7 @@ pnpm scaffold <EntityName>                        # generate an entity across th
 
 pnpm --filter @services/core test                 # vitest: contract, service, security
 pnpm --filter @frontend/web test:e2e              # playwright, headless
+pnpm test:e2e:changed                             # only specs affected by uncommitted changes
 
 pnpm --filter @services/core db:migrate           # apply migrations
 pnpm --filter @services/core db:migrate:status

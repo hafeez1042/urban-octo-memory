@@ -30,8 +30,12 @@ untracked files) against one task, or run the final gate.
    pnpm build && pnpm lint && pnpm check-types
    pnpm --filter @services/core test
    pnpm --filter @frontend/web test
-   pnpm --filter @frontend/web test:e2e
+   pnpm test:e2e:changed
    ```
+   Only affected specs per task — never the full e2e suite here, except for a
+   `type: "e2e-checkpoint"` task, where you run `pnpm --filter @frontend/web test:e2e` in full.
+   Check the task's own spec actually ran (it appears in the `e2e-changed` list); if the
+   feature has UI and no spec ran, that is a `major` finding.
 
 PASS only if every gate is green and there are no `blocker` or `major` findings.
 
