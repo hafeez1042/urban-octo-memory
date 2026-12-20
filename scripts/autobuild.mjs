@@ -34,7 +34,11 @@ const DEFAULT_LIMIT_SLEEP_MS = 30 * 60_000;
 const OVERLOADED_SLEEP_MS = 3 * 60_000;
 
 const log = (msg) => console.log(`[autobuild ${new Date().toLocaleTimeString()}] ${msg}`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Wall-clock wait in short ticks: Node timers stop while the machine is suspended.
+const sleep = async (ms) => {
+  const until = Date.now() + ms;
+  while (Date.now() < until) await new Promise((r) => setTimeout(r, Math.min(30_000, until - Date.now())));
+};
 const readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
