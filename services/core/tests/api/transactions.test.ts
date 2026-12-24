@@ -1,15 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { Transaction } from "sequelize";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { eventBus, type IDomainEvent } from "@repo/backend/lib/events/eventBus";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
 import { registerSubscribers } from "../../src/subscribers";
 import { signInAs } from "../helpers/client";
 import { useLogs } from "../helpers/logs";
 import { noteRepository, noteService, useNotes } from "../helpers/notes";
-import { recordStatements } from "../helpers/statements";
 
 useNotes();
 const logs = useLogs();
 afterEach(registerSubscribers);
+afterEach(() => void vi.restoreAllMocks());
 const alice = signInAs("alice");
 const admin = signInAs("root", UserRoleEnum.ADMIN);
 
@@ -19,6 +20,10 @@ const listen = () => {
   eventBus.subscribe("*", (event) => void events.push(event));
   return events;
 };
+async function failToCommit(this: Transaction) {
+  await this.rollback();
+  throw new Error("connection lost");
+}
 const auditedEvents = async () => {
   const { data } = (await admin.list("/audit-logs", { filter: { event: { startsWith: "note." } } })).body;
   return data.map((entry: { event: string }) => entry.event);
@@ -46,13 +51,14 @@ describe("events", () => {
   });
 
   it("reach other systems only when the change can no longer be taken back", async () => {
-    let isCommitted: boolean | undefined;
-    const statements: string[] = [];
-    eventBus.subscribe("note.created", () => {
-      isCommitted = statements.some((sql) => /COMMIT/.test(sql));
-    });
-    await recordStatements(() => alice.post("/notes").send({ title: "Announced" }), statements);
-    expect(isCommitted).toBe(true);
+    await alice.get("/me");
+    const events = listen();
+    const commit = vi.spyOn(Transaction.prototype, "commit").mockImplementationOnce(failToCommit);
+    expect((await alice.post("/notes").send({ title: "Never saved" })).status).toBe(500);
+    await eventBus.idle();
+    expect(commit).toHaveBeenCalledOnce();
+    expect(events).toEqual([]);
+    expect((await alice.get("/notes")).body.data).toEqual([]);
   });
 
   it("stay out when saving changes nothing", async () => {
