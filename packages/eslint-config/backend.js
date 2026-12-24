@@ -1,44 +1,91 @@
 import { baseConfig, noDefaultExport } from "./base.js";
 
-const sequelize = ["sequelize", "sequelize/*", "**/config/database"];
-const layer = (files, group, message) => ({
-  files: [`src/${files}/**/*.ts`],
+const forbid = (files, patterns, ignores = []) => ({
+  files,
+  ignores,
   rules: {
-    "no-restricted-imports": ["error", { patterns: [{ group: [...group, "@repo/*/src/**"], message }] }],
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          ...patterns,
+          { group: ["@repo/*/src/**"], message: "Import from lib, such as @repo/types/lib/errors." },
+        ],
+      },
+    ],
   },
 });
 
-/** @type {import("eslint").Linter.Config[]} */
+/** Every package that runs on the server. */
 export const backendConfig = [
   ...baseConfig,
+  forbid(["src/**/*.ts"], []),
   {
     files: ["src/**/*.ts"],
     ignores: ["src/config/env.ts"],
     rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "process",
+          property: "env",
+          message: "Read environment variables through src/config/env.ts.",
+        },
+      ],
       "no-restricted-syntax": [
         "error",
         noDefaultExport,
         {
-          selector: "CallExpression[callee.property.name='sync'][callee.object.name='sequelize']",
-          message: "Use a migration instead of sequelize.sync().",
+          selector:
+            "CallExpression[callee.property.name='sync'][callee.object.name=/^(sequelize|database|[A-Z].*)$/]",
+          message: "Change tables with a migration, never with sync().",
         },
         {
-          selector: "MemberExpression[object.name='process'][property.name='env']",
-          message: "Read environment variables through src/config/env.ts.",
-        },
-        {
-          selector: "CallExpression[callee.property.name='literal']",
+          selector:
+            "CallExpression[callee.property.name='literal'][callee.object.name!='z'], ImportSpecifier[imported.name='literal']",
           message: "sequelize.literal() is raw SQL. Use operators or bound replacements.",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='query'] > :matches(BinaryExpression, TemplateLiteral[expressions.length>0])",
+          message: "Never build SQL from strings. Use replacements.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='destroy'] Property[key.name='force']",
+          message: "Records are soft-deleted.",
         },
       ],
     },
   },
-  layer("controllers", ["**/models/**", "**/repositories/**", ...sequelize], "Controllers call services only."),
-  layer("services", ["**/models/**", "**/controllers/**", ...sequelize], "Services call repositories only."),
+];
+
+const database = ["sequelize", "sequelize/*", "**/config/database"];
+const models = "**/models/**";
+const repositories = "**/repositories/**";
+const services = "**/services/**";
+const controllers = "**/controllers/**";
+const layer = (name, group, message) => forbid([`src/${name}/**/*.ts`], [{ group, message }]);
+
+/** An API with the layers of rules/backend/layers.md. */
+export const serviceConfig = [
+  ...backendConfig,
+  forbid(
+    ["src/**/*.ts"],
+    [
+      {
+        group: [models, repositories, ...database],
+        message: "Only repositories use the database. Call a service.",
+      },
+    ],
+    ["src/server.ts", "src/config/**"],
+  ),
+  layer("controllers", [models, repositories, ...database], "Controllers call services only."),
+  layer("services", [models, controllers, "**/routes/**", ...database], "Services call repositories only."),
+  layer("repositories", [services, controllers, "**/routes/**"], "Repositories never call up the stack."),
   layer(
     "routes",
-    ["**/models/**", "**/repositories/**", "**/services/**", ...sequelize],
+    [models, repositories, services, ...database],
     "Routes import controllers, middleware and contracts only.",
   ),
-  layer("models", ["**/repositories/**", "**/services/**", "**/controllers/**"], "Models never call up the stack."),
+  layer("models", [repositories, services, controllers], "Models never call up the stack."),
 ];
