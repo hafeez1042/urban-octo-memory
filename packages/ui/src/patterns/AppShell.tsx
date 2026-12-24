@@ -60,7 +60,7 @@ export const AppShell = ({ name, navigation, account, children }: IAppShellProps
       </a>
       <header className="sticky top-0 z-10 border-b bg-background">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 sm:flex-nowrap">
-          <span className="min-w-0 truncate py-4 text-sm leading-6 font-semibold max-sm:flex-1 max-sm:pb-2">
+          <span className="min-w-0 shrink-9999 truncate py-4 text-sm leading-6 font-semibold max-sm:flex-1 max-sm:pb-2">
             {name}
           </span>
           {navigation.length > 1 && <Navigation items={navigation} />}
