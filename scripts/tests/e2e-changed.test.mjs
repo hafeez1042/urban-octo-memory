@@ -29,6 +29,7 @@ const setUp = (t) => {
     .readdirSync(path.join(project.root, "frontend/web/e2e"))
     .filter((file) => file.endsWith(".spec.ts"));
   return {
+    project,
     afterChanging,
     web: (...names) => ({ folder: "frontend/web", args: ["exec", "playwright", "test", ...names] }),
     specs,
@@ -51,7 +52,18 @@ test("runs only the browser tests that a change can break", (t) => {
   assert.deepEqual(afterChanging(["frontend/web/src/lib/http.ts"]).calls, [all]);
   assert.deepEqual(afterChanging(["frontend/web/src/features/new-thing/NewThingPage.tsx"]).calls, [all]);
   assert.deepEqual(afterChanging(["tools/console/server/main.ts"]).calls, [CONSOLE]);
-  assert.deepEqual(afterChanging(["packages/ui/src/patterns/Pager.tsx"]).calls, [all, CONSOLE]);
+  assert.deepEqual(afterChanging(["packages/ui/src/patterns/Pager.tsx"]).calls, [all]);
+  assert.deepEqual(afterChanging(["docker/nginx.conf"]).calls, [all]);
+});
+
+test("counts what is committed on a branch, but not what is on main", (t) => {
+  const { project, afterChanging, web } = setUp(t);
+  afterChanging(["frontend/web/src/lib/http.ts"]);
+  project.git("switch", "-qc", "task");
+  afterChanging(["frontend/web/e2e/auth.spec.ts"]);
+  assert.deepEqual(afterChanging(["README.md"]).calls, [web("e2e/auth.spec.ts")]);
+  project.git("branch", "-D", "main");
+  assert.deepEqual(afterChanging(["notes.md"]).calls, []);
 });
 
 test("fails when the tests fail", (t) => {

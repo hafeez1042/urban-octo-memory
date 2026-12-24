@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Runs the browser tests affected by uncommitted changes. For the web app: a feature's own specs plus
-// the layout check when only features changed, everything when shared code changed.
+// Runs the browser tests affected by what is not on `main` yet, committed or not. For the web app: a feature's
+// own specs plus the layout check when only features changed, everything when shared code changed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const WEB = "frontend/web/";
-const WEB_FILES = /^(frontend\/web\/(?!.*\.md$)|packages\/(ui|types)\/|pnpm-lock\.yaml$)/;
-const CONSOLE_FILES = /^(tools\/console\/(?!.*\.md$)|packages\/ui\/)/;
+const WEB_FILES =
+  /^(frontend\/web\/(?!.*\.md$)|packages\/(ui|types)\/|(pnpm-lock\.yaml|docker\/nginx\.conf)$)/;
+const CONSOLE_FILES = /^tools\/console\/(?!.*\.md$)/;
 
 const git = (...args) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
+const hasMain = git("branch", "--list", "main").length > 0;
+const base = hasMain ? git("merge-base", "HEAD", "main")[0] : "HEAD";
 const changed = [
-  ...new Set([...git("diff", "--name-only", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")]),
+  ...new Set([...git("diff", "--name-only", base), ...git("ls-files", "--others", "--exclude-standard")]),
 ];
 
 const specs = readdirSync(path.join(ROOT, WEB, "e2e")).filter((file) => file.endsWith(".spec.ts"));
