@@ -7,11 +7,15 @@ const API = "**/api/v1";
 const reply = (route: Route, status: number, body: Partial<IAPIV1Response>) =>
   route.fulfill({ status, json: { version: "v1", success: status < 400, requestId: "e2e", ...body } });
 
-/** Any record; `title` is what search looks at. */
 interface IRecord {
   id: string;
-  title: string;
 }
+
+/** Search looks at every text field, so the mock fits any entity. */
+const matches = (record: IRecord, text: string) =>
+  Object.values(record).some(
+    (value) => typeof value === "string" && value.toLowerCase().includes(text.toLowerCase()),
+  );
 
 export const makeId = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
@@ -41,7 +45,7 @@ export const mockCollection = async <T extends IRecord>(
     }
     const query = JSON.parse(new URL(route.request().url()).searchParams.get("query") ?? "{}");
     const { q = "", skip = 0, limit } = query as { q?: string; skip?: number; limit: number };
-    const found = records.filter((record) => record.title.toLowerCase().includes(q.toLowerCase()));
+    const found = records.filter((record) => matches(record, q));
     return reply(route, 200, { data: found.slice(skip, skip + limit), meta: { total: found.length, limit, skip } });
   });
   await page.route(`${API}${path}/*`, (route) => {

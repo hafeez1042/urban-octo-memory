@@ -1,6 +1,7 @@
+import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
-import { MISSING_ID, signInAs } from "../helpers/client";
+import { app, MISSING_ID, signInAs } from "../helpers/client";
 
 const PATH = "/example-tasks";
 const alice = signInAs("alice");
@@ -11,6 +12,25 @@ const admin = signInAs("root", UserRoleEnum.ADMIN);
 let taskId: string;
 beforeEach(async () => {
   taskId = (await alice.post(PATH).send({ title: "Alice's secret" })).body.data.id;
+});
+
+describe("sign-in", () => {
+  it("refuses every route without a token and changes nothing", async () => {
+    const url = `/api/v1${PATH}`;
+    const responses = [
+      await request(app).get(url),
+      await request(app).get(`${url}/${taskId}`),
+      await request(app).post(url).send({ title: "x" }),
+      await request(app).patch(`${url}/${taskId}`).send({ title: "x" }),
+      await request(app).delete(`${url}/${taskId}`),
+    ];
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+    expect(JSON.stringify(responses.map((response) => response.body))).not.toContain("secret");
+
+    const { data } = (await admin.get(PATH)).body;
+    expect(data).toHaveLength(1);
+    expect(data[0].title).toBe("Alice's secret");
+  });
 });
 
 describe("role", () => {
