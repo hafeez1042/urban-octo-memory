@@ -4,7 +4,8 @@ const OVERLOADED_WAIT_MS = 3 * 60_000;
 const MARGIN_MS = 60_000;
 
 const OVERLOADED = /overloaded|\b529\b/i;
-const LIMIT = /(?:usage|session|weekly|hour|hit your)\b.{0,20}\blimit|rate.?limit|quota|\b429\b/i;
+const LIMIT =
+  /(?:usage|session|weekly|hour|hit your)\b.{0,20}\blimit|out of (?:extra )?usage|rate.?limit|quota|\b429\b/i;
 const EPOCH = /limit reached\|(\d{10})/i;
 const CLOCK = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i;
 

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
+import { detectLimit } from "../autobuild/profiles.mjs";
 import { makeCopy, makeProgram } from "./helpers.mjs";
 
 /** Plays the next step of `steps.json`: what the session leaves in .pm/, says, and exits with. */
@@ -108,4 +109,25 @@ test("does not start without its inputs, or while another one runs", (t) => {
   assert.equal(status, 1);
   assert.match(output, /Another autobuild is running/);
   assert.deepEqual(calls(), []);
+});
+
+test("knows every way in which Claude says that a limit is reached", (t) => {
+  const at = (hours, minutes = 0) => new Date(2026, 5, 10, hours, minutes);
+  mock.timers.enable({ apis: ["Date"], now: at(12) });
+  t.after(() => mock.timers.reset());
+  const cases = {
+    "You've hit your limit · resets 3:40pm (UTC)": ["account", at(15, 40)],
+    "5-hour limit reached ∙ resets 15:30": ["account", at(15, 30)],
+    "You've hit your session limit · resets 9am (UTC)": ["account", at(24 + 9)],
+    "Claude AI usage limit reached|1781100000": ["account", new Date(1_781_100_000_000)],
+    // Days away, so it only looks again from time to time.
+    "You've hit your weekly limit · resets Jun 14, 3pm (UTC)": ["account", at(12, 30)],
+    "You've hit your Opus limit · resets Jun 14, 3pm (UTC)": ["account", at(12, 30)],
+    "You're out of extra usage · add funds to continue": ["account", at(12, 30)],
+    "API Error: 529 overloaded_error": ["overloaded", at(12, 3)],
+  };
+  for (const [message, [kind, resetAt]] of Object.entries(cases)) {
+    assert.deepEqual(detectLimit(message), { kind, resetAt }, message);
+  }
+  assert.equal(detectLimit("TypeError: something broke"), null);
 });

@@ -13,6 +13,8 @@ describe("limitEndsAt", () => {
     ["You've hit your limit · resets 9am", at(11, 9, 1)],
     ["You've hit your limit · resets 12am", at(11, 0, 1)],
     ["Weekly limit reached ∙ resets Jun 14, 3pm", at(10, 12, 30)],
+    ["You've hit your Opus limit · resets Jun 14, 3pm (UTC)", at(10, 12, 30)],
+    ["You're out of extra usage · resets 5pm (UTC)", at(10, 17, 1)],
     ["API Error: 429 rate_limit_error", at(10, 12, 30)],
     ["API Error: 529 Overloaded", at(10, 12, 3)],
   ])("%s", (message, expected) => {
