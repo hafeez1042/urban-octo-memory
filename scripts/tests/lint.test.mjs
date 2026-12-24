@@ -32,6 +32,7 @@ test("API: no layer can be skipped", async () => {
   await checkRules("services/core", [
     ["ok", "src/repositories/a.repository.ts", useModel],
     ["ok", "src/repositories/a.repository.ts", useDatabase],
+    ["ok", "src/repositories/a.repository.ts", useRepository],
     [IMPORT, "src/repositories/a.repository.ts", useService],
     ["ok", "src/services/a.service.ts", useRepository],
     ["ok", "src/services/a.service.ts", useService],
@@ -58,7 +59,14 @@ test("API: no raw SQL, no hard delete, no tables without a migration, settings i
   await checkRules("services/core", [
     ["ok", ...repository(`x.query("select 1 where id = :id", { replacements: { id: x } })`)],
     [SYNTAX, ...repository("x.query(`select 1 where id = '${x}'`)")],
+    ["ok", ...repository("x.query(`select 1\nwhere id = :id`, { replacements: { id: x } })")],
     [SYNTAX, ...repository(`x.query("select 1 where id = " + x)`)],
+    [SYNTAX, ...repository("x.query({ query: `select '${x}'` })")],
+    [
+      SYNTAX,
+      "src/repositories/a.repository.ts",
+      "export const a = (db, x) => {\n  const sql = `select '${x}'`;\n  return db.query(sql);\n};",
+    ],
     [SYNTAX, ...repository("x.literal(x)")],
     [
       SYNTAX,
@@ -78,6 +86,8 @@ test("API: no raw SQL, no hard delete, no tables without a migration, settings i
       "src/repositories/a.ts",
       `import { Order } from "../models/order.model";\nexport const a = () => Order.sync();`,
     ],
+    [SYNTAX, ...repository("x.model.sync({ alter: true })")],
+    ["ok", ...repository("x.calendar.sync()")],
     ["ok", "src/config/env.ts", `export const a = process.env;`],
     [PROPERTY, "src/services/a.service.ts", `export const a = process.env.HOME;`],
     [PROPERTY, "src/services/a.service.ts", `export const a = process["env"].HOME;`],
@@ -98,6 +108,10 @@ test("web: components use hooks, features stay apart, and one UI library", async
     [IMPORT, "src/features/orders/OrdersPage.tsx", use("orderService", "@/services/order.service")],
     [IMPORT, "src/features/orders/OrdersPage.tsx", use("request", "@/lib/http")],
     [IMPORT, "src/routes/AppRoutes.tsx", use("orderService", "@/services/order.service")],
+    [IMPORT, "src/routes/AppRoutes.tsx", use("orderService", "../services/order.service")],
+    [IMPORT, "src/routes/AppRoutes.tsx", use("orders", "@/services/orders")],
+    // The screens of an entity called Service.
+    ["ok", "src/routes/AppRoutes.tsx", use("ServicesPage", "@/features/services/ServicesPage")],
     [IMPORT, "src/hooks/useOrders.ts", use("orderService", "@/services/order.service")],
     ["ok", "src/queries/useGetOrders.ts", use("orderService", "@/services/order.service")],
     [IMPORT, "src/queries/useGetOrders.ts", use("useQuery", "@tanstack/react-query")],

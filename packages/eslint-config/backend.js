@@ -37,7 +37,7 @@ export const backendConfig = [
         noDefaultExport,
         {
           selector:
-            "CallExpression[callee.property.name='sync'][callee.object.name=/^(sequelize|database|[A-Z].*)$/]",
+            "CallExpression[callee.property.name='sync']:matches([callee.object.name=/^(sequelize|database|[A-Z].*)$/], [callee.object.property.name=/^(sequelize|model)$/])",
           message: "Change tables with a migration, never with sync().",
         },
         {
@@ -46,9 +46,10 @@ export const backendConfig = [
           message: "sequelize.literal() is raw SQL. Use operators or bound replacements.",
         },
         {
+          // A variable is refused too: it may have been built from strings.
           selector:
-            "CallExpression[callee.property.name='query'] > :matches(BinaryExpression, TemplateLiteral[expressions.length>0])",
-          message: "Never build SQL from strings. Use replacements.",
+            "CallExpression[callee.property.name='query'][arguments.0.type!='Literal']:not([arguments.0.type='TemplateLiteral'][arguments.0.expressions.length=0])",
+          message: "Write the SQL as one fixed text inside query(). Values go into replacements.",
         },
         {
           selector: "CallExpression[callee.property.name='destroy'] Property[key.name='force']",

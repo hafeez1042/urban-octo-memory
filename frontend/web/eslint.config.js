@@ -5,7 +5,10 @@ const restrict = (files, ...patterns) => ({
   rules: { "no-restricted-imports": ["error", { patterns }] },
 });
 const reactQuery = { group: ["@tanstack/*"], message: "Use hooks/useQuery and hooks/useMutation." };
-const service = { group: ["**/services/**", "**/lib/http"], message: "Use a query or mutation hook." };
+const service = {
+  group: ["@/services/**", "**/*.service", "**/lib/http"],
+  message: "Use a query or mutation hook.",
+};
 const library = {
   group: [
     ...[
