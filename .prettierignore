@@ -1,0 +1,9 @@
+# Vendored from shadcn/ui
+packages/ui/src/primitives
+pnpm-lock.yaml
+lib
+dist
+coverage
+playwright-report
+test-results
+.pm

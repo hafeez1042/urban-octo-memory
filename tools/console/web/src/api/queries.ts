@@ -41,10 +41,9 @@ export const useSettings = () =>
 export const useMcpServers = () =>
   useQuery({ queryKey: ["mcp-servers"], queryFn: () => client.get<IMcpServer[]>("/mcp-servers") });
 
-export const useWorkItems = (enabled: boolean) =>
+export const useWorkItems = () =>
   useQuery({
     queryKey: ["work-items"],
     queryFn: () => client.get<IWorkItem[]>("/azure/work-items"),
-    enabled,
     staleTime: 60_000,
   });

@@ -34,8 +34,8 @@ export const AppShell = ({ name, navigation, account, children }: IAppShellProps
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center border-b-2 border-transparent text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                    isActive && "border-primary text-foreground",
+                    "flex items-center border-y-2 border-transparent text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
+                    isActive && "border-b-primary text-foreground",
                   )
                 }
               >

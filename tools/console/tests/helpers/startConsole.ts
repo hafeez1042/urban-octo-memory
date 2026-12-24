@@ -3,7 +3,12 @@ import fs from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import type { ITask } from "../../shared/types.ts";
+import type { ILogEntry, ITask } from "../../shared/types.ts";
+
+const CONSOLE = path.resolve(import.meta.dirname, "../..");
+const FAKE_CLAUDE = path.join(import.meta.dirname, "bin");
+const POLL_MS = 100;
+const ATTEMPTS = 200;
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -15,11 +20,38 @@ const freePort = () =>
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A throwaway repository with the real server running on it. */
-export const startConsole = async () => {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "console-")));
-  const root = path.join(home, "app");
-  fs.mkdirSync(root);
+/** A program that ended stays listed until its parent looks, which in some containers never happens. */
+export const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  const state = `/proc/${pid}/stat`;
+  return !(fs.existsSync(state) && fs.readFileSync(state, "utf8").includes(") Z "));
+};
+
+/** Tries until `read` returns something. */
+export const waitUntil = async <T>(what: string, read: () => Promise<T | undefined | false> | T | undefined | false) => {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    const value = await read();
+    if (value) return value;
+    await sleep(POLL_MS);
+  }
+  throw new Error(`Never happened: ${what}`);
+};
+
+/** One call of the fake Claude CLI. */
+export interface IClaudeCall {
+  args: string[];
+  prompt: string;
+  cwd: string;
+  pid: number;
+  port?: string;
+}
+
+const createRepository = (root: string) => {
+  fs.mkdirSync(root, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
   git("config", "user.email", "test@example.com");
@@ -27,17 +59,27 @@ export const startConsole = async () => {
   fs.writeFileSync(path.join(root, ".gitignore"), ".pm/\n");
   git("add", "-A");
   git("commit", "-qm", "start");
+  return git;
+};
 
+/** A throwaway repository with the real server running on it, and a fake Claude. `seed` fills it first. */
+export const startConsole = async (seed?: (folders: { root: string; claude: string }) => void) => {
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "console-")));
+  const root = path.join(home, "app");
+  const claude = path.join(home, "claude");
+  const git = createRepository(root);
+  seed?.({ root, claude });
   const port = await freePort();
   const url = `http://localhost:${port}`;
+
   const start = async () => {
-    const child = spawn(process.execPath, [path.resolve("server/main.ts")], {
+    const child = spawn(process.execPath, [path.join(CONSOLE, "server/main.ts")], {
       env: {
         ...process.env,
+        PATH: FAKE_CLAUDE + path.delimiter + process.env.PATH,
         CONSOLE_ROOT: root,
         CONSOLE_PORT: String(port),
-        CONSOLE_CLAUDE_BIN: path.resolve("tests/helpers/fakeClaude.mjs"),
-        CLAUDE_CONFIG_DIR: path.join(home, "claude"),
+        CLAUDE_CONFIG_DIR: claude,
       },
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -49,24 +91,16 @@ export const startConsole = async () => {
   };
   let server = await start();
 
-  const call = async (method: string, route: string, body?: unknown) => {
+  const call = async <T = { message: string }>(method: string, route: string, body?: unknown) => {
     const response = await fetch(`${url}/api${route}`, {
       method,
       headers: { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: response.status, body: (await response.json()) as never };
+    return { status: response.status, body: (await response.json()) as T };
   };
 
-  const waitFor = async (id: string, status: ITask["status"]) => {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const { task } = (await call("GET", `/tasks/${id}`)).body as { task: ITask };
-      if (task.status === status) return task;
-      await sleep(100);
-    }
-    const { body } = await call("GET", `/tasks/${id}`);
-    throw new Error(`Task never became ${status}: ${JSON.stringify(body)}`);
-  };
+  const readTask = async (id: string) => (await call<{ task: ITask; log: ILogEntry[] }>("GET", `/tasks/${id}`)).body;
 
   const close = async (signal: NodeJS.Signals = "SIGTERM") => {
     const exited = new Promise((resolve) => server.once("exit", resolve));
@@ -75,19 +109,42 @@ export const startConsole = async () => {
   };
 
   return {
+    home,
     root,
     port,
     url,
     git,
     call,
-    waitFor,
-    restart: async () => {
-      await close("SIGKILL");
+    readTask,
+    waitFor: (id: string, status: ITask["status"]) =>
+      waitUntil(`${id} is ${status}`, async () => {
+        const { task } = await readTask(id);
+        return task.status === status && task;
+      }),
+    /** Everything Claude was asked so far. */
+    claudeCalls: () => {
+      const file = path.join(claude, "calls.jsonl");
+      const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : [];
+      return lines.map((line) => JSON.parse(line) as IClaudeCall);
+    },
+    /** Makes Claude refuse all work with this message, until it is called without one. */
+    setLimit: (message?: string) => {
+      const file = path.join(claude, "limit");
+      fs.mkdirSync(claude, { recursive: true });
+      if (message) fs.writeFileSync(file, message);
+      else fs.rmSync(file, { force: true });
+    },
+    close,
+    open: async () => {
+      server = await start();
+    },
+    restart: async (signal?: NodeJS.Signals) => {
+      await close(signal);
       server = await start();
     },
     stop: async () => {
-      await close();
-      fs.rmSync(home, { recursive: true, force: true });
+      if (server.exitCode === null && server.signalCode === null) await close();
+      fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 };

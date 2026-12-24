@@ -7,3 +7,16 @@ export class UserError extends Error {
     this.status = status;
   }
 }
+
+/** Claude cannot continue without an answer. */
+export class Question extends UserError {}
+
+/** Claude refuses work until then; the task simply waits. */
+export class UsageLimit extends UserError {
+  readonly until: Date;
+
+  constructor(message: string, until: Date) {
+    super(message, 429);
+    this.until = until;
+  }
+}

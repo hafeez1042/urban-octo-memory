@@ -1,14 +1,16 @@
 import { DataState } from "@repo/ui/patterns/DataState";
 import { PageHeader } from "@repo/ui/patterns/PageHeader";
+import { LoadMore } from "@repo/ui/patterns/Pagination";
 import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
 import { Button } from "@repo/ui/primitives/button";
 import { Input } from "@repo/ui/primitives/input";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useChats } from "../api/queries";
+import { formatWhen } from "../lib/format";
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const SEARCH_FROM = 10;
+const ROWS = 20;
 
 const NewChatButton = () => (
   <Button asChild>
@@ -17,8 +19,10 @@ const NewChatButton = () => (
 );
 
 export const ChatsPage = () => {
-  const { data: chats = [], isLoading, error, refetch } = useChats();
+  const { data, isLoading, error, refetch } = useChats();
+  const chats = data ?? [];
   const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(ROWS);
   const visible = chats.filter((chat) => chat.title.toLowerCase().includes(search.toLowerCase()));
 
   return (
@@ -36,27 +40,28 @@ export const ChatsPage = () => {
       )}
       <DataState
         isLoading={isLoading}
-        error={error}
+        error={data ? null : error}
         onRetry={() => void refetch()}
         isEmpty={visible.length === 0}
         empty={search ? { title: "No matching chats" } : { title: "No chats yet", action: <NewChatButton /> }}
       >
         <ul className="divide-y rounded-lg border">
-          {visible.map((chat) => (
-            <li key={chat.id} className="relative flex items-center justify-between gap-4 p-4 hover:bg-muted/50">
+          {visible.slice(0, limit).map((chat) => (
+            <li key={chat.id} className="relative flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-muted/50">
               <Link to={`/chats/${chat.id}`} className="min-w-0 truncate font-medium after:absolute after:inset-0">
                 {chat.title}
               </Link>
               {chat.isRunning ? (
                 <StatusBadge tone="info">Answering</StatusBadge>
               ) : (
-                <time dateTime={chat.updatedAt} className="shrink-0 text-sm text-muted-foreground">
-                  {dateFormat.format(new Date(chat.updatedAt))}
+                <time dateTime={chat.updatedAt} className="shrink-0 text-muted-foreground tabular-nums">
+                  {formatWhen(chat.updatedAt)}
                 </time>
               )}
             </li>
           ))}
         </ul>
+        <LoadMore hasMore={visible.length > limit} isPending={false} onLoadMore={() => setLimit(limit + ROWS)} />
       </DataState>
     </>
   );

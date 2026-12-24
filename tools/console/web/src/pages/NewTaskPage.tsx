@@ -25,26 +25,28 @@ export const NewTaskPage = () => {
   return (
     <>
       <PageHeader title="New task" back={{ to: "/tasks", label: "Tasks" }} />
-      <form onSubmit={submit} className="max-w-xl space-y-6">
-        <FormField label="Title">
-          {(control) => <Input {...control} name="title" required maxLength={200} autoComplete="off" />}
-        </FormField>
-        <FormField label="What should be done?" optional>
-          {(control) => <Textarea {...control} name="prompt" className="min-h-32" maxLength={20_000} />}
-        </FormField>
-        <FormActions
-          submitLabel="Start task"
-          pendingLabel="Starting…"
-          isPending={createTask.isPending}
-          cancelTo="/tasks"
-        />
-      </form>
-      {settings?.azure.hasToken && (
-        <section className="mt-10 max-w-xl">
-          <h2 className="mb-3 font-semibold">From Azure DevOps</h2>
-          <WorkItemPicker />
-        </section>
-      )}
+      <div className="max-w-xl space-y-10">
+        <form onSubmit={submit} className="space-y-6">
+          <FormField label="Title">
+            {(control) => <Input {...control} name="title" required maxLength={200} autoComplete="off" />}
+          </FormField>
+          <FormField label="What should be done?" optional>
+            {(control) => <Textarea {...control} name="prompt" className="min-h-32" />}
+          </FormField>
+          <FormActions
+            submitLabel="Start task"
+            pendingLabel="Starting…"
+            isPending={createTask.isPending}
+            cancelTo="/tasks"
+          />
+        </form>
+        {settings?.azure.hasToken && (
+          <section>
+            <h2 className="mb-3 text-sm font-medium">Open work items</h2>
+            <WorkItemPicker />
+          </section>
+        )}
+      </div>
     </>
   );
 };

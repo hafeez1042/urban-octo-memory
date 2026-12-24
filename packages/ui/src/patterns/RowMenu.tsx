@@ -16,12 +16,12 @@ export interface IRowAction {
 export interface IRowMenuProps {
   /** Names the row for screen readers, e.g. the task title. */
   label: string;
-  actions: IRowAction[];
+  actions?: IRowAction[];
   destructive?: IRowAction;
 }
 
 /** Secondary actions of one row. The destructive one is always last. */
-export const RowMenu = ({ label, actions, destructive }: IRowMenuProps) => (
+export const RowMenu = ({ label, actions = [], destructive }: IRowMenuProps) => (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${label}`}>

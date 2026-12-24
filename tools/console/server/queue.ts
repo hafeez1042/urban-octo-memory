@@ -1,51 +1,70 @@
-import { UserError } from "./errors.ts";
+import { Question, UsageLimit, UserError } from "./errors.ts";
 import { removeWorktree } from "./git.ts";
 import { Pipeline } from "./pipeline.ts";
 import { getSettings } from "./settings.ts";
-import { deleteTask, getTask, listTasks, updateTask } from "./tasks.ts";
+import { deleteTask, getTask, isActive, listTasks, updateTask } from "./tasks.ts";
 
 const active = new Map<string, AbortController>();
 
+const settle = (id: string, error: unknown, isStopped: boolean) => {
+  if (isStopped) return updateTask(id, { status: "stopped" });
+  if (error instanceof UsageLimit) return updateTask(id, { status: "queued", waitUntil: error.until.toISOString() });
+  const message = error instanceof Error ? error.message : String(error);
+  return updateTask(id, { status: "needs_you", blocker: { message, isQuestion: error instanceof Question } });
+};
+
 const execute = async (id: string, controller: AbortController) => {
-  updateTask(id, { status: "running", reason: undefined });
+  updateTask(id, { status: "running", blocker: undefined, waitUntil: undefined });
   try {
     await new Pipeline(id, controller.signal).execute();
-    updateTask(id, { status: "done", guidance: undefined });
+    updateTask(id, { status: "done" });
   } catch (error) {
-    if (controller.signal.aborted) updateTask(id, { status: "stopped" });
-    else updateTask(id, { status: "needs_you", reason: error instanceof Error ? error.message : String(error) });
+    settle(id, error, controller.signal.aborted);
   } finally {
     active.delete(id);
     startNext();
   }
 };
 
-/** Fills free slots with the oldest queued tasks. */
+/** Fills free slots with the oldest tasks that may start. Also called every so often, for those that wait. */
 export const startNext = () => {
-  const queued = listTasks().filter((task) => task.status === "queued").reverse();
-  for (const task of queued.slice(0, Math.max(0, getSettings().parallel - active.size))) {
+  const now = new Date().toISOString();
+  const ready = listTasks()
+    .filter((task) => task.status === "queued" && (task.waitUntil ?? "") <= now)
+    .reverse();
+  for (const { id } of ready.slice(0, Math.max(0, getSettings().parallel - active.size))) {
     const controller = new AbortController();
-    active.set(task.id, controller);
-    void execute(task.id, controller);
+    active.set(id, controller);
+    void execute(id, controller);
   }
 };
 
 export const stopTask = (id: string) => {
-  if (getTask(id).status === "queued") updateTask(id, { status: "stopped" });
+  if (getTask(id).status === "queued") updateTask(id, { status: "stopped", waitUntil: undefined });
   active.get(id)?.abort(new Error("Stopped"));
 };
 
-export const resumeTask = (id: string, guidance?: string) => {
-  const { status } = getTask(id);
-  if (status === "running" || status === "queued") throw new UserError("This task is already running.", 409);
-  if (status === "done" && !guidance) throw new UserError("Say what should change.");
-  updateTask(id, { status: "queued", guidance, reason: undefined });
+export const resumeTask = (id: string, text?: string) => {
+  const task = getTask(id);
+  if (isActive(task)) throw new UserError("This task is already running.", 409);
+  if (!text && task.status === "done") throw new UserError("Say what should change.");
+  if (!text && task.blocker?.isQuestion) throw new UserError("Answer the question first.");
+  updateTask(id, {
+    status: "queued",
+    blocker: undefined,
+    // Kept until it is dealt with, so nothing the person said is lost when a run is cut short.
+    todo: [task.todo, text].filter(Boolean).join("\n\n") || undefined,
+    followUps: text ? [...task.followUps, text] : task.followUps,
+  });
   startNext();
 };
 
 /** Removes the task and its folder. The branch stays, so committed work is never lost. */
 export const removeTask = async (id: string) => {
+  const { worktree } = getTask(id);
   if (active.has(id)) throw new UserError("Stop the task first.", 409);
-  await removeWorktree(getTask(id).worktree);
+  // Off the queue first, so it cannot start while its folder is being removed.
+  updateTask(id, { status: "stopped" });
+  await removeWorktree(worktree);
   deleteTask(id);
 };

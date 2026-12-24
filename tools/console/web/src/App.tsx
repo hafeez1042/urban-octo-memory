@@ -3,6 +3,7 @@ import { Toaster } from "@repo/ui/primitives/sonner";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { queryClient } from "./api/queryClient";
+import { useSettings } from "./api/queries";
 import { useLiveUpdates } from "./api/useLiveUpdates";
 import { ChatPage } from "./pages/ChatPage";
 import { ChatsPage } from "./pages/ChatsPage";
@@ -18,9 +19,15 @@ const NAVIGATION = [
 ];
 
 const Pages = () => {
-  useLiveUpdates();
+  const isConnected = useLiveUpdates();
+  const { data: settings } = useSettings();
   return (
-    <AppShell name="Console" navigation={NAVIGATION}>
+    <AppShell name={settings?.project ?? "Console"} navigation={NAVIGATION}>
+      {!isConnected && (
+        <p role="alert" className="mb-6 rounded-lg border border-warning p-3 text-sm">
+          The console is not running. Start it with pnpm console.
+        </p>
+      )}
       <Routes>
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/tasks/new" element={<NewTaskPage />} />

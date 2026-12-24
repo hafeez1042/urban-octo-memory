@@ -1,3 +1,4 @@
+import { useReturnFocus } from "../lib/returnFocus";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +23,7 @@ export interface IConfirmDialogProps {
 
 export const ConfirmDialog = (props: IConfirmDialogProps) => (
   <AlertDialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
-    <AlertDialogContent>
+    <AlertDialogContent {...useReturnFocus()}>
       <AlertDialogHeader>
         <AlertDialogTitle className="break-words">{props.title}</AlertDialogTitle>
         <AlertDialogDescription>{props.description}</AlertDialogDescription>

@@ -4,10 +4,12 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "build": "vite build",
     "start": "node server/main.ts",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "vite build --logLevel warn && playwright test"
   },
   "dependencies": {
     "@repo/ui": "workspace:*",
@@ -17,19 +19,24 @@
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
     "react-router": "^7.18.8",
+    "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",
     "vite": "^7.3.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
+    "playwright-core": "1.63.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }

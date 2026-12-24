@@ -3,11 +3,20 @@ export type IStage = (typeof STAGES)[number];
 
 export type ITaskStatus = "queued" | "running" | "needs_you" | "done" | "stopped";
 
+/** `stopped` is neither passed nor failed: the person stopped it, or it is waiting for an answer. */
+export type IRunStatus = "running" | "passed" | "failed" | "stopped";
+
 export interface IStageRun {
   stage: IStage;
-  status: "running" | "passed" | "failed";
+  status: IRunStatus;
   startedAt: string;
   finishedAt?: string;
+}
+
+/** Why a task waits. A question needs an answer; anything else can simply be tried again. */
+export interface IBlocker {
+  message: string;
+  isQuestion: boolean;
 }
 
 export interface ITask {
@@ -16,14 +25,19 @@ export interface ITask {
   prompt: string;
   status: ITaskStatus;
   runs: IStageRun[];
-  /** Why the task stopped and what is needed. */
-  reason?: string;
-  /** What the person answered; used by the next fix. */
-  guidance?: string;
+  blocker?: IBlocker;
+  /** Queued, but Claude's usage limit ends only then. */
+  waitUntil?: string;
+  /** Everything the person added after the start, oldest first. */
+  followUps: string[];
+  /** The part of it that Claude has not dealt with yet. */
+  todo?: string;
+  /** What the last review or test found; empty once both pass. */
+  findings?: string;
   branch: string;
   worktree: string;
-  /** The Claude session that builds and fixes this task. */
-  sessionId: string;
+  /** The Claude conversation that builds and fixes this task, once it has started. */
+  sessionId?: string;
   workItemId?: number;
   pullRequestUrl?: string;
   createdAt: string;
@@ -31,8 +45,10 @@ export interface ITask {
 
 export interface ILogEntry {
   at: string;
-  stage: IStage | "setup";
-  kind: "text" | "tool" | "output";
+  /** Position in `ITask.runs`. */
+  run: number;
+  /** Who or what is speaking: the person, Claude, a step Claude took, a test command, or its output. */
+  kind: "you" | "text" | "step" | "command" | "output";
   text: string;
 }
 
@@ -60,15 +76,21 @@ export interface IChatSummary {
 export interface IChatMessage {
   role: "user" | "assistant";
   text: string;
-  tools: string[];
+  /** What Claude did before saying this. */
+  steps: string[];
 }
 
 export interface IChat extends IChatSummary {
   messages: IChatMessage[];
+  hasEarlier: boolean;
   error?: string;
 }
 
 export interface ISettings {
+  /** Name of the project's folder. */
+  project: string;
+  /** The branch checked out in it; empty when there is none. */
+  branch: string;
   parallel: number;
   /** Shell commands of the test stage, run in order. */
   checks: string[];

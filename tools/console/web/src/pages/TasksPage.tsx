@@ -1,15 +1,11 @@
 import { DataState } from "@repo/ui/patterns/DataState";
 import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
 import { Button } from "@repo/ui/primitives/button";
 import { Link } from "react-router";
-import type { ITask, ITaskStatus } from "../../../shared/types.ts";
 import { useTasks } from "../api/queries";
 import { BuildPlan } from "../components/BuildPlan";
-import { PipelineSteps } from "../components/PipelineSteps";
-import { TASK_STATUS } from "../components/taskStatus";
-
-const ORDER = Object.keys(TASK_STATUS) as ITaskStatus[];
+import { TaskGroup } from "../components/TaskGroup";
+import { groupTasks } from "../lib/taskGroups";
 
 const NewTaskButton = () => (
   <Button asChild>
@@ -17,43 +13,28 @@ const NewTaskButton = () => (
   </Button>
 );
 
-const TaskRow = ({ task }: { task: ITask }) => {
-  const { label, tone } = TASK_STATUS[task.status];
-  return (
-    <li className="relative space-y-2 p-4 hover:bg-muted/50">
-      <div className="flex items-center justify-between gap-4">
-        <Link to={`/tasks/${task.id}`} className="min-w-0 truncate font-medium after:absolute after:inset-0">
-          {task.title}
-        </Link>
-        <StatusBadge tone={tone}>{label}</StatusBadge>
-      </div>
-      <PipelineSteps runs={task.runs} />
-      {task.reason && <p className="line-clamp-2 text-sm text-muted-foreground">{task.reason}</p>}
-    </li>
-  );
-};
-
 export const TasksPage = () => {
   const { data, isLoading, error, refetch } = useTasks();
-  const tasks = (data?.tasks ?? []).toSorted((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
+  const tasks = data?.tasks ?? [];
+  const isEmpty = tasks.length === 0 && !data?.plan;
 
   return (
     <>
-      <PageHeader title="Tasks" action={tasks.length > 0 && <NewTaskButton />} />
+      <PageHeader title="Tasks" action={!isEmpty && <NewTaskButton />} />
       <DataState
         isLoading={isLoading}
-        error={error}
+        error={data ? null : error}
         onRetry={() => void refetch()}
-        isEmpty={tasks.length === 0}
+        isEmpty={isEmpty}
         empty={{ title: "No tasks yet", action: <NewTaskButton /> }}
       >
-        <ul className="divide-y rounded-lg border">
-          {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} />
+        <div className="space-y-8">
+          {groupTasks(tasks).map((group) => (
+            <TaskGroup key={group.label} {...group} />
           ))}
-        </ul>
+          {data?.plan && <BuildPlan plan={data.plan} />}
+        </div>
       </DataState>
-      {data?.plan && <BuildPlan plan={data.plan} />}
     </>
   );
 };

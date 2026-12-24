@@ -5,7 +5,7 @@ import { addLiveClient } from "./live.ts";
 import { ROUTES } from "./routes.ts";
 
 const PREFIX = "/api";
-const MAX_BODY_BYTES = 200_000;
+const MAX_BODY_BYTES = 1_000_000;
 
 const matchers = Object.entries(ROUTES).map(([route, handler]) => {
   const [method, path = ""] = route.split(" ");
@@ -25,11 +25,12 @@ export const isLocalRequest = (request: IncomingMessage, port: number) => {
 const readBody = async (request: IncomingMessage): Promise<unknown> => {
   const chunks: Buffer[] = [];
   let size = 0;
+  // Read to the end, also when it is too long: the browser gets no answer to a request that is cut off.
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new UserError("That is too long.", 413);
-    chunks.push(chunk);
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
+  if (size > MAX_BODY_BYTES) throw new UserError("That is too long.", 413);
   if (size === 0) return {};
   if (!request.headers["content-type"]?.startsWith("application/json")) throw new UserError("Send JSON.", 415);
   try {
@@ -42,8 +43,7 @@ const readBody = async (request: IncomingMessage): Promise<unknown> => {
 const toFailure = (error: unknown) => {
   if (error instanceof UserError) return { status: error.status, message: error.message };
   if (error instanceof ZodError) {
-    const messages = error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
-    return { status: 422, message: messages.join("\n") };
+    return { status: 422, message: error.issues.map((issue) => issue.message).join("\n") };
   }
   process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
   return { status: 500, message: "Something went wrong. See the terminal." };
@@ -54,17 +54,25 @@ const reply = (response: ServerResponse, status: number, body: unknown) => {
   response.end(JSON.stringify(body ?? null));
 };
 
+const decode = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw new UserError("Not found", 404);
+  }
+};
+
 const dispatch = async (request: IncomingMessage, path: string) => {
   for (const { method, pattern, handler } of matchers) {
     const match = method === request.method ? pattern.exec(path) : null;
-    if (match) return handler({ id: decodeURIComponent(match[1] ?? ""), body: await readBody(request) });
+    if (match) return handler({ id: decode(match[1] ?? ""), body: await readBody(request) });
   }
   throw new UserError("Not found", 404);
 };
 
 /** Returns false for requests that belong to the page itself. */
 export const handleApi = (request: IncomingMessage, response: ServerResponse): boolean => {
-  const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  const [pathname = ""] = (request.url ?? "").split("?");
   if (!pathname.startsWith(`${PREFIX}/`)) return false;
   const path = pathname.slice(PREFIX.length);
   if (path === "/live") {

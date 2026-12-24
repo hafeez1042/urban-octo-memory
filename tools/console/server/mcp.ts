@@ -19,7 +19,10 @@ interface IMcpFile {
 }
 
 export const mcpInputSchema = z
-  .object({ name: z.string().regex(/^[\w-]{1,50}$/), target: z.string().trim().min(1).max(500) })
+  .object({
+    name: z.string().regex(/^[\w-]{1,50}$/, "Use only letters, digits, - and _ in the name."),
+    target: z.string().trim().min(1, "Enter a URL or a command.").max(500),
+  })
   .strict();
 
 const read = () => readJson<IMcpFile>(FILE, {});
@@ -42,7 +45,7 @@ const toEntry = (target: string): IMcpEntry => {
 /** `.mcp.json` is committed, so everyone on the project gets the same servers. */
 export const addMcpServer = ({ name, target }: z.infer<typeof mcpInputSchema>) => {
   const file = read();
-  if (file.mcpServers?.[name]) throw new UserError(`“${name}” already exists.`, 409);
+  if (Object.hasOwn(file.mcpServers ?? {}, name)) throw new UserError(`“${name}” already exists.`, 409);
   writeJson(FILE, { ...file, mcpServers: { ...file.mcpServers, [name]: toEntry(target) } });
 };
 

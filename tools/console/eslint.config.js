@@ -15,4 +15,6 @@ export default [
     rules: { "no-console": "off" },
   },
   { files: ["web/src/api/**"], rules: { "no-restricted-globals": "off" } },
+  // Playwright reads the pattern to learn which fixtures are used, also when there are none.
+  { files: ["e2e/**"], rules: { "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }] } },
 ];

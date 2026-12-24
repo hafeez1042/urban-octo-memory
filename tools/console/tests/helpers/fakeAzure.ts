@@ -55,16 +55,20 @@ const RESPONSES: [RegExp, unknown][] = [
   [/\/git\/repositories\/web\/pullrequests$/, { pullRequestId: 7 }],
 ];
 
+/** Azure names no default branch until something is pushed. */
+const EMPTY_REPOSITORY: [RegExp, unknown] = [/\/git\/repositories\/web$/, { name: "web" }];
+
 export const startFakeAzure = async (folder: string) => {
   const repository = path.join(folder, "web.git");
   execFileSync("git", ["init", "--bare", "-q", repository]);
   const bodies: Record<string, unknown>[] = [];
+  let isEmpty = false;
 
   const answerApi = async (request: IncomingMessage, response: ServerResponse, url: URL) => {
     let body = "";
     for await (const chunk of request) body += String(chunk);
     if (body) bodies.push(JSON.parse(body) as Record<string, unknown>);
-    const match = RESPONSES.find(([pattern]) => pattern.test(url.pathname));
+    const match = (isEmpty ? [EMPTY_REPOSITORY] : RESPONSES).find(([pattern]) => pattern.test(url.pathname));
     response.statusCode = match ? 200 : 404;
     response.end(JSON.stringify(match?.[1] ?? { message: "No such thing" }));
   };
@@ -77,5 +81,11 @@ export const startFakeAzure = async (folder: string) => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  return { url: `http://127.0.0.1:${port}/org`, repository, bodies, close: () => server.close() };
+  return {
+    url: `http://127.0.0.1:${port}/org`,
+    repository,
+    bodies,
+    setEmpty: (value: boolean) => (isEmpty = value),
+    close: () => server.close(),
+  };
 };

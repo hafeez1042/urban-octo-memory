@@ -1,9 +1,6 @@
 import { createServer } from "node:http";
-import path from "node:path";
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { createServer as createVite } from "vite";
 import { handleApi, isLocalRequest } from "./api.ts";
+import { SECURITY_HEADERS, servePage } from "./page.ts";
 import { stopAll } from "./process.ts";
 import { startNext } from "./queue.ts";
 import { recoverTasks } from "./tasks.ts";
@@ -12,34 +9,25 @@ const DEFAULT_PORT = 4400;
 const PORT = Number(process.env.CONSOLE_PORT ?? DEFAULT_PORT);
 /** Loopback only: this server runs commands and has no sign-in. */
 const HOST = "127.0.0.1";
+/** Tasks that wait for a usage limit are looked at this often. */
+const TICK_MS = 30_000;
 
 const server = createServer((request, response) => {
   if (!isLocalRequest(request, PORT)) {
     response.writeHead(403).end();
     return;
   }
-  if (!handleApi(request, response)) vite.middlewares(request, response);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
+  if (!handleApi(request, response)) servePage(request, response);
 });
 
-const vite = await createVite({
-  configFile: false,
-  root: path.resolve(import.meta.dirname, "../web"),
-  plugins: [react(), tailwindcss()],
-  logLevel: "warn",
-  server: {
-    middlewareMode: true,
-    hmr: { server },
-    // Vite serves workspace files by path; the saved token and chats must not be among them.
-    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.pm/**"] },
-  },
+const shutdown = () => void stopAll().then(() => process.exit(0));
+// SIGHUP: the terminal window was closed.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, shutdown);
+// One failure must not end the tasks that are running.
+process.on("unhandledRejection", (error) => {
+  process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
 });
-
-const shutdown = () => {
-  stopAll();
-  process.exit(0);
-};
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
 
 server.once("error", (error: NodeJS.ErrnoException) => {
   const isTaken = error.code === "EADDRINUSE";
@@ -49,5 +37,6 @@ server.once("error", (error: NodeJS.ErrnoException) => {
 server.listen(PORT, HOST, () => {
   recoverTasks();
   startNext();
+  setInterval(startNext, TICK_MS);
   process.stdout.write(`Console ready at http://localhost:${PORT}\n`);
 });

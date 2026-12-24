@@ -8,7 +8,7 @@ import { PipelineSettings } from "../components/PipelineSettings";
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="grid gap-4 border-t py-8 first:border-t-0 first:pt-0 md:grid-cols-[12rem_1fr]">
-    <h2 className="font-semibold">{title}</h2>
+    <h2 className="text-sm font-medium">{title}</h2>
     <div className="max-w-xl min-w-0">{children}</div>
   </section>
 );
@@ -18,11 +18,11 @@ export const SettingsPage = () => {
   return (
     <>
       <PageHeader title="Settings" />
-      <DataState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
+      <DataState isLoading={isLoading} error={settings ? null : error} onRetry={() => void refetch()}>
         {settings && (
           <div>
             <Section title="Azure DevOps">
-              <AzureSettings azure={settings.azure} />
+              <AzureSettings azure={settings.azure} branch={settings.branch} />
             </Section>
             <Section title="MCP servers">
               <McpSettings />

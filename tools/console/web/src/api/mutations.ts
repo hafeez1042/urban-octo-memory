@@ -9,7 +9,7 @@ export const useImportWorkItem = () =>
   useMutation({ mutationFn: (id: number) => client.post<ITask>(`/azure/work-items/${id}/import`) });
 
 export const useResumeTask = (id: string) =>
-  useMutation({ mutationFn: (guidance: string) => client.post(`/tasks/${id}/resume`, { guidance }) });
+  useMutation({ mutationFn: (text: string) => client.post(`/tasks/${id}/resume`, { text }) });
 
 export const useStopTask = (id: string) => useMutation({ mutationFn: () => client.post(`/tasks/${id}/stop`) });
 
@@ -26,15 +26,23 @@ export const useSendMessage = (id?: string) =>
 
 export const useStopChat = (id?: string) => useMutation({ mutationFn: () => client.post(`/chats/${id}/stop`) });
 
-type ISettingsPatch = Partial<Omit<ISettings, "azure">> & {
-  azure?: Partial<Omit<ISettings["azure"], "hasToken">> & { token?: string };
-};
-
 export const useSaveSettings = () =>
-  useMutation({ mutationFn: (patch: ISettingsPatch) => client.patch("/settings", patch) });
+  useMutation({
+    mutationFn: (settings: Pick<ISettings, "parallel" | "checks">) => client.patch("/settings", settings),
+  });
 
-export const useTestAzure = () =>
-  useMutation({ mutationFn: () => client.post<{ repository: string }>("/azure/test") });
+export interface IAzureInput {
+  organizationUrl: string;
+  project: string;
+  repository: string;
+  /** Left out to keep the saved one. */
+  token?: string;
+}
+
+export const useConnectAzure = () =>
+  useMutation({ mutationFn: (input: IAzureInput) => client.post<{ repository: string }>("/azure/connect", input) });
+
+export const useDisconnectAzure = () => useMutation({ mutationFn: () => client.delete("/azure/connect") });
 
 export const usePushBranch = () => useMutation({ mutationFn: () => client.post<{ branch: string }>("/azure/push") });
 
