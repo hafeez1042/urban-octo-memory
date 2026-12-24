@@ -9,6 +9,7 @@ const DIST = path.resolve(import.meta.dirname, "../../dist");
 const FAKE_CLAUDE = path.join(import.meta.dirname, "bin");
 const POLL_MS = 100;
 const ATTEMPTS = 200;
+const CLOSING_MS = 8000;
 
 export const freePort = () =>
   new Promise<number>((resolve) => {
@@ -92,8 +93,9 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
         CONSOLE_PORT: String(port),
         CLAUDE_CONFIG_DIR: claude,
       },
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
+    child.stderr.pipe(process.stderr);
     await new Promise<void>((resolve, reject) => {
       child.stdout.once("data", () => resolve());
       child.once("exit", () => reject(new Error("The console did not start")));
@@ -113,6 +115,20 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
 
   const readTask = async (id: string) =>
     (await call<{ task: ITask; log: ILogEntry[] }>("GET", `/tasks/${id}`)).body;
+
+  /** Says how far it did get, which is all there is to go by when it happens on another computer. */
+  const waitFor = async (id: string, status: ITask["status"]) => {
+    const read = async () => {
+      const { task } = await readTask(id);
+      return task.status === status && task;
+    };
+    return waitUntil(`${id} is ${status}`, read).catch(async (error: Error) => {
+      const { task, log } = await readTask(id);
+      const runs = task.runs.map((run) => `${run.stage}:${run.status}`);
+      const state = { status: task.status, blocker: task.blocker, runs, log: log.slice(-5) };
+      throw new Error(`${error.message}, but ${JSON.stringify(state, null, 2)}`);
+    });
+  };
 
   const close = async (signal: NodeJS.Signals = "SIGTERM", again?: NodeJS.Signals) => {
     const exited = new Promise((resolve) => server.once("exit", resolve));
@@ -140,11 +156,7 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     removeHook: (name: string) => fs.rmSync(path.join(root, ".git/hooks", name)),
     call,
     readTask,
-    waitFor: (id: string, status: ITask["status"]) =>
-      waitUntil(`${id} is ${status}`, async () => {
-        const { task } = await readTask(id);
-        return task.status === status && task;
-      }),
+    waitFor,
     /** Everything Claude was asked so far. */
     claudeCalls: readCalls,
     /** Makes Claude refuse all work with this message, until it is called without one. */
@@ -153,6 +165,11 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
       fs.mkdirSync(claude, { recursive: true });
       if (message) fs.writeFileSync(file, message);
       else fs.rmSync(file, { force: true });
+    },
+    /** From here on nobody reads what the console prints, and printing fails. */
+    loseTerminal: () => {
+      server.stdout.destroy();
+      server.stderr.destroy();
     },
     close,
     open: async () => {
@@ -163,7 +180,10 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
       server = await start();
     },
     stop: async () => {
+      // One that hangs must not stay behind when the tests are over.
+      const hanging = setTimeout(() => server.kill("SIGKILL"), CLOSING_MS);
       if (server.exitCode === null && server.signalCode === null) await close();
+      clearTimeout(hanging);
       // On Windows the console is ended at once, without a chance to end what it started.
       readCalls()
         .filter(({ pid }) => isAlive(pid))

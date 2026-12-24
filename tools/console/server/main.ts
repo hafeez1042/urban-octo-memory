@@ -16,6 +16,8 @@ import { recoverTasks } from "./tasks.ts";
 /** Tasks that wait for a usage limit are looked at this often. */
 const TICK_MS = 30_000;
 
+/** The terminal can be gone while the console still runs, such as when only pnpm was ended. */
+for (const output of [process.stdout, process.stderr]) output.on("error", () => undefined);
 const print = (text: string) => process.stdout.write(`${text}\n`);
 
 if (!fs.existsSync(path.join(ROOT, ".git"))) {

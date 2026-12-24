@@ -208,6 +208,19 @@ describe("closing the console", () => {
     },
   );
 
+  it("works, and closes, also when its terminal is gone and it has a problem to print", async () => {
+    app.loseTerminal();
+    const file = path.join(app.root, ".pm/console/tasks.json");
+    fs.rmSync(file, { force: true });
+    fs.mkdirSync(path.join(file, "in the way"), { recursive: true });
+    expect((await app.call("POST", "/tasks", { title: "Not saved", prompt: "" })).status).toBe(500);
+    fs.rmSync(file, { recursive: true });
+    const { id } = await create("Saved again");
+    await app.waitFor(id, "done");
+    await app.restart();
+    expect((await app.readTask(id)).task.status).toBe("done");
+  });
+
   it.skipIf(IS_WINDOWS)("ends what it started also when it breaks down itself", async () => {
     const fault = path.join(app.home, "fault.mjs");
     fs.writeFileSync(fault, 'process.on("SIGUSR2", () => { throw new Error("A mistake in the console"); });');
