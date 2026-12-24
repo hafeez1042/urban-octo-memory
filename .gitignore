@@ -57,8 +57,8 @@ openapi.json
 .pm/logs/
 .pm/autobuild.lock
 autobuild.profiles.json
-lib
-test-results
+packages/*/lib/
+.claude/scheduled_tasks.lock
 *.tsbuildinfo
 
 # Local console state: tokens, logs, chats

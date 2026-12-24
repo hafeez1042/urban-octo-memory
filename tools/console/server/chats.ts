@@ -81,7 +81,8 @@ const mergeAnswers = (messages: IChatMessage[]) =>
 const titleOf = (lines: ITranscriptLine[]) => {
   const aiTitle = lines.findLast((line) => line.aiTitle)?.aiTitle;
   const firstMessage = lines.map(toMessage).find((message) => message?.role === "user" && message.text);
-  return (aiTitle ?? firstMessage?.text ?? "Untitled chat").slice(0, TITLE_LENGTH);
+  const [firstLine = ""] = (firstMessage?.text ?? "").split("\n");
+  return (aiTitle ?? (firstLine || "Untitled chat")).slice(0, TITLE_LENGTH);
 };
 
 const summaries = new Map<string, { modified: number; title: string }>();

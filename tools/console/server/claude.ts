@@ -5,6 +5,15 @@ import { run } from "./process.ts";
 
 const CLAUDE = process.env.CONSOLE_CLAUDE_BIN ?? "claude";
 const ERROR_LENGTH = 400;
+/** Nobody can answer a permission prompt here, so what the work needs is allowed up front, and no more. */
+const WORK_COMMANDS = ["pnpm", "git status", "git diff", "git log", "git show", "git rm", "git mv", "mkdir"];
+const WORK_PERMISSIONS = [
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  WORK_COMMANDS.map((command) => `Bash(${command} *)`).join(","),
+];
+const READ_PERMISSIONS = ["--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit"];
 
 export interface IContentBlock {
   type: string;
@@ -45,11 +54,11 @@ export const describeTool = ({ name = "Tool", input = {} }: IContentBlock) => {
   return detail ? `${name}: ${String(detail).slice(0, 160)}` : name;
 };
 
-/** Runs one turn and returns the final answer. Permissions come from the project's settings. */
+/** Runs one turn and returns the final answer. */
 export const askClaude = async (options: IClaudeOptions): Promise<string> => {
   const args = ["-p", "--output-format", "stream-json", "--verbose"];
   args.push(options.resume ? "--resume" : "--session-id", options.sessionId);
-  if (options.readOnly) args.push("--disallowedTools", "Edit,Write,NotebookEdit");
+  args.push(...(options.readOnly ? READ_PERMISSIONS : WORK_PERMISSIONS));
   if (fs.existsSync(path.join(options.cwd, ".mcp.json"))) args.push("--mcp-config", ".mcp.json");
 
   let result: IStreamEvent | undefined;
