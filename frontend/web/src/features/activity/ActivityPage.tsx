@@ -34,9 +34,9 @@ export const ActivityPage = () => {
           <TableBody>
             {items.map((entry) => (
               <TableRow key={entry.id}>
-                <TableCell>{describeEvent(entry.event)}</TableCell>
+                <TableCell className="whitespace-normal">{describeEvent(entry.event)}</TableCell>
                 <TableCell className="max-w-48 truncate">{entry.actor_name}</TableCell>
-                <TableCell className="text-right text-muted-foreground tabular-nums">
+                <TableCell className="text-right whitespace-normal text-muted-foreground tabular-nums">
                   {formatDateTime(entry.created_at)}
                 </TableCell>
               </TableRow>
