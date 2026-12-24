@@ -20,11 +20,11 @@ const Message = ({ message }: { message: IChatMessage }) =>
 /** How far from the end still counts as being there. */
 const NEAR = 80;
 
+const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+
 /** Follows the conversation, except while the person reads further up. */
 const useFollow = (chat: IChat) => {
-  const end = useRef<HTMLDivElement>(null);
   const isAtEnd = useRef(true);
-  const scroll = () => end.current?.scrollIntoView({ block: "end" });
 
   useEffect(() => {
     const onScroll = () => {
@@ -35,17 +35,16 @@ const useFollow = (chat: IChat) => {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   useEffect(() => {
-    if (isAtEnd.current) scroll();
+    if (isAtEnd.current) scrollToEnd();
   }, [chat]);
   // What the person just sent is always shown.
   useEffect(() => {
-    if (chat.messages.at(-1)?.role === "user") scroll();
+    if (chat.messages.at(-1)?.role === "user") scrollToEnd();
   }, [chat.messages]);
-  return end;
 };
 
 export const Conversation = ({ chat }: { chat: IChat }) => {
-  const end = useFollow(chat);
+  useFollow(chat);
 
   return (
     <div className="space-y-6 pb-6">
@@ -67,7 +66,6 @@ export const Conversation = ({ chat }: { chat: IChat }) => {
           {chat.error}
         </p>
       )}
-      <div ref={end} className="scroll-mb-24" />
     </div>
   );
 };

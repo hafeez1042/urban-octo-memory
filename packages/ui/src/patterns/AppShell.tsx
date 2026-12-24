@@ -20,14 +20,17 @@ const Navigation = ({ items }: { items: INavItem[] }) => {
   const nav = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   useEffect(() => {
-    nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const row = nav.current;
+    const link = row?.querySelector<HTMLElement>("[aria-current]");
+    // Not scrollIntoView: in some browsers the Tab key goes on from there, past "Skip to content".
+    if (row && link) row.scrollLeft = link.offsetLeft - (row.clientWidth - link.offsetWidth) / 2;
   }, [pathname]);
 
   return (
     <nav
       ref={nav}
       aria-label="Main"
-      className="flex h-14 min-w-0 gap-4 overflow-x-auto max-sm:order-last max-sm:h-10 max-sm:w-full"
+      className="relative flex h-14 min-w-0 gap-4 overflow-x-auto max-sm:order-last max-sm:h-10 max-sm:w-full"
     >
       {items.map((item) => (
         <NavLink

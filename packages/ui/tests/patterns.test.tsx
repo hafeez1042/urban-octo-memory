@@ -15,9 +15,7 @@ const link = (name: string) => screen.getByRole("link", { name });
 
 // jsdom has no layout, so nothing can scroll.
 const scrollTo = vi.fn();
-const scrollIntoView = vi.fn();
 vi.stubGlobal("scrollTo", scrollTo);
-Element.prototype.scrollIntoView = scrollIntoView;
 beforeEach(() => vi.clearAllMocks());
 
 describe("Pager", () => {
@@ -212,16 +210,23 @@ describe("AppShell", () => {
     expect(document.querySelector(target ?? "")?.textContent).toBe("Page");
   });
 
-  it("brings the link of this page into view, wherever it is in the row", () => {
+  it("shows the link of this page in the middle, when the row is wider than a phone", () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.textContent === "Chats" ? 300 : 200;
+    });
     show(
       <AppShell name="Shop" navigation={places}>
         Page
       </AppShell>,
       "/tasks",
     );
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Tasks"));
+    const row = screen.getByRole("navigation");
+    expect(row.scrollLeft).toBe(180);
     fireEvent.click(link("Chats"));
-    expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Chats"));
+    expect(row.scrollLeft).toBe(280);
+    vi.restoreAllMocks();
   });
 
   it("has no navigation when there is only one place to go", () => {
