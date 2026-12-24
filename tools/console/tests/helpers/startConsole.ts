@@ -184,10 +184,10 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
       const hanging = setTimeout(() => server.kill("SIGKILL"), CLOSING_MS);
       if (server.exitCode === null && server.signalCode === null) await close();
       clearTimeout(hanging);
-      // On Windows the console is ended at once, without a chance to end what it started.
-      readCalls()
-        .filter(({ pid }) => isAlive(pid))
-        .forEach(({ pid }) => process.kill(pid));
+      // On Windows the console is ended at once, without a chance to end what it started. Not ended by its
+      // number either: that may be the number of another program by now.
+      fs.mkdirSync(claude, { recursive: true });
+      fs.writeFileSync(path.join(claude, "over"), "");
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };

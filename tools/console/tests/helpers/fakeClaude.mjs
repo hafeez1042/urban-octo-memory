@@ -56,8 +56,16 @@ const answer = () => {
   return `Answer to **${prompt.slice(0, 40)}**`;
 };
 
+/** Until its minute is over, or the tests are: on Windows nobody else ends it when its console is gone. */
+const beSlow = async () => {
+  for (let waited = 0; waited < 60_000; waited += 200) {
+    if (fs.existsSync(path.join(HOME, "over")) || !fs.existsSync(HOME)) process.exit();
+    await sleep(200);
+  }
+};
+
 record({ type: "user", message: { role: "user", content: prompt } });
-if (prompt.includes("be slow") && !isReview) await sleep(60_000);
+if (prompt.includes("be slow") && !isReview) await beSlow();
 if (prompt.includes("break down") && !isReview) fail("Something broke");
 await sleep(prompt.includes("take a moment") ? 1500 : 150);
 const text = answer();

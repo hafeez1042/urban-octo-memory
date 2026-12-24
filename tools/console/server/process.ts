@@ -62,6 +62,8 @@ const send = (pid: number, signal: NodeJS.Signals) => {
 const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
   if (!child.pid) return;
   if (IS_WINDOWS) {
+    // Windows soon gives the number of a program that has ended to another one.
+    if (child.exitCode !== null || child.signalCode !== null) return;
     spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }).on(
       "error",
       () => undefined,
