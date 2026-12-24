@@ -10,7 +10,7 @@ const shouldRetry = (failures: number, error: Error) => {
   return failures < MAX_RETRIES && (status === 0 || status > SERVER_ERROR);
 };
 
-/** The session is `null` once it has ended, so one refusal anywhere leads to the sign-in page. */
+/** The session is `null` once it has ended, so after one refusal anywhere the page asks to sign in again. */
 const onError = (error: Error) => {
   if (!(error instanceof ApiError && error.isSignedOut)) return;
   void queryClient.invalidateQueries({ queryKey: ["session"] });

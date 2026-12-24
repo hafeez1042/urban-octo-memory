@@ -12,7 +12,8 @@ src/routes/AppRoutes.tsx                   routes and navigation, each behind a 
 - Component → hook → service → http. Components never import a service.
 - Use the wrappers in `src/hooks`, not `@tanstack/react-query`. Mutations refresh their entity's queries.
 - Types and form schemas come from `@repo/types`; do not write them again. Forms: react-hook-form + the contract,
-  `showError` for what the server refuses.
+  `showError` for what the server refuses. An edit sends only what was changed (`changedFields`), so it never undoes
+  what a colleague saved in the meantime.
 - Back links and "after saving" go through `useOrigin`: people return to the same search and page.
 - Never show placeholder data as if it were real.
 - Props interface `IOrderTableProps`. Split a component when it does two jobs.

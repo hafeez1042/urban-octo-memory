@@ -15,15 +15,16 @@ export interface IFormDialogProps {
   children: ReactNode;
 }
 
+/** While it saves it stays open: closing it would look as if nothing was saved. */
 export const FormDialog = (props: IFormDialogProps) => (
-  <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
+  <Dialog open={props.open} onOpenChange={(open) => !open && !props.isPending && props.onClose()}>
     <DialogContent aria-describedby={undefined} {...useReturnFocus()}>
       <DialogTitle>{props.title}</DialogTitle>
       <form onSubmit={props.onSubmit} className="space-y-6">
         {props.children}
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="ghost">
+            <Button type="button" variant="ghost" disabled={props.isPending}>
               Cancel
             </Button>
           </DialogClose>

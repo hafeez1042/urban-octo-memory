@@ -9,7 +9,7 @@ const encode = (value: object) =>
 /** Local work only. The API refuses these tokens in production. */
 export const createDevAuthClient = (): IAuthClient => ({
   getToken: async () => sessionStorage.getItem(STORAGE_KEY),
-  signIn: async (role = UserRoleEnum.MEMBER) => {
+  signIn: async ({ role = UserRoleEnum.MEMBER } = {}) => {
     const name = `Dev ${role}`;
     const principal = { externalId: `dev-${role}`, email: `${role}@example.com`, name, roles: [role] };
     sessionStorage.setItem(STORAGE_KEY, encode(principal));

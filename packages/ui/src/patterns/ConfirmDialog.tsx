@@ -24,15 +24,16 @@ export interface IConfirmDialogProps {
   onClose: () => void;
 }
 
+/** Once confirmed it stays until there is an answer: cancelling could no longer stop it. */
 export const ConfirmDialog = (props: IConfirmDialogProps) => (
-  <AlertDialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
+  <AlertDialog open={props.open} onOpenChange={(open) => !open && !props.isPending && props.onClose()}>
     <AlertDialogContent {...useReturnFocus()}>
       <AlertDialogHeader>
         <AlertDialogTitle className="wrap-anywhere">{props.title}</AlertDialogTitle>
         <AlertDialogDescription className="wrap-anywhere">{props.description}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={props.isPending}>Cancel</AlertDialogCancel>
         <Button variant="destructive" disabled={props.isPending} onClick={props.onConfirm}>
           {props.isPending ? props.pendingLabel : props.confirmLabel}
         </Button>

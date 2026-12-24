@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
-import { LONG_TEXT, makeId, mockActivity, signIn } from "./fixtures/api";
+import { LONG_TEXT, makeId, mockActivity, mockFailure, signIn } from "./fixtures/api";
 import { makeExampleTask, mockExampleTasks } from "./fixtures/exampleTask";
 import { expect, test } from "./fixtures/test";
 // scaffold:imports
@@ -54,6 +54,18 @@ for (const colorScheme of ["light", "dark"] as const) {
     test("the sign-in page is accessible and fits", async ({ page }) => {
       await page.goto("/");
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+      await expectGoodLayout(page);
+    });
+
+    test("signing in again over an open page is accessible and fits", async ({ page }) => {
+      await signIn(page, UserRoleEnum.ADMIN);
+      await mockActivity(page, 6, 3);
+      await page.goto("/activity");
+      const loadMore = page.getByRole("button", { name: "Load more" });
+      await expect(loadMore).toBeVisible();
+      await mockFailure(page, "/**", 401, { code: "not_authorized", message: "Authentication is required." });
+      await loadMore.click();
+      await expect(page.getByRole("dialog", { name: "Your session has ended" })).toBeVisible();
       await expectGoodLayout(page);
     });
 

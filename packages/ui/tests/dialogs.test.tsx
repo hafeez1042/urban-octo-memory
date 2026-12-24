@@ -95,6 +95,10 @@ describe("RowMenu with ConfirmDialog", () => {
 
     rerender(<Deleting onDelete={onDelete} isPending />);
     expect((button("Deleting…") as HTMLButtonElement).disabled).toBe(true);
+    // Too late to cancel, so nothing pretends that it could be.
+    expect((button("Cancel") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toBeDefined();
     // It failed: the person can try again.
     rerender(<Deleting onDelete={onDelete} />);
     expect((button("Delete report") as HTMLButtonElement).disabled).toBe(false);
@@ -152,5 +156,8 @@ describe("FormDialog", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
     rerender(<Adding onSubmit={onSubmit} isPending />);
     expect((button("Adding…") as HTMLButtonElement).disabled).toBe(true);
+    expect((button("Cancel") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeDefined();
   });
 });

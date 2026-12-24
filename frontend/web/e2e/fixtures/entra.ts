@@ -85,7 +85,8 @@ export const mockMicrosoft = async (page: Page, start: Partial<IMicrosoft> = {})
     ...start,
   };
   let nonce = "";
-  await page.route(`${HOST}/**`, (route) => {
+  // Also for the small window of a second sign-in.
+  await page.context().route(`${HOST}/**`, (route) => {
     const url = new URL(route.request().url());
     if (route.request().isNavigationRequest()) microsoft.visits.push(url);
     if (url.pathname.endsWith("/authorize")) {

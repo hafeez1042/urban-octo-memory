@@ -8,6 +8,7 @@ import { PageHeader } from "@repo/ui/patterns/PageHeader";
 import { Input } from "@repo/ui/primitives/input";
 import { Textarea } from "@repo/ui/primitives/textarea";
 import { useReturnPath } from "@/hooks/useOrigin";
+import { changedFields } from "@/lib/changedFields";
 import { showError } from "@/lib/showError";
 import { useCreateExampleTask, useUpdateExampleTask } from "@/mutations/useExampleTaskMutations";
 import { useGetExampleTask } from "@/queries/useGetExampleTasks";
@@ -26,14 +27,14 @@ const ExampleTaskForm = ({ id, values }: { id?: string; values: ITaskValues }) =
   const createTask = useCreateExampleTask();
   const updateTask = useUpdateExampleTask();
   const form = useForm<ITaskValues>({ resolver: zodResolver(formSchema), defaultValues: values });
-  const { errors } = form.formState;
+  const { errors, dirtyFields } = form.formState;
 
   const submit = form.handleSubmit((input) => {
     const outcome = {
       onSuccess: () => void navigate(listPath),
       onError: (error: Error) => showError(error, form),
     };
-    if (id) updateTask.save({ id, ...input }, outcome);
+    if (id) updateTask.save({ id, ...changedFields(input, dirtyFields) }, outcome);
     else createTask.save({ ...input, completed: false }, outcome);
   });
 

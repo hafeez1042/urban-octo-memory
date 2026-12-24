@@ -113,12 +113,13 @@ describe("a list", () => {
   const Notes = () => {
     const [page, setPage] = useState(1);
     const query = { limit: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE };
-    const { data, ...state } = useListQuery({
+    const { data, total, ...state } = useListQuery({
       key: ["notes", "list", query],
       load: () => noteService.getPage(query),
     });
     return (
       <DataState {...state} onRetry={state.retry}>
+        <p>Total {String(total)}</p>
         <Rows items={data?.items ?? []} />
         <Pager page={page} pageSize={PAGE_SIZE} total={data?.meta.total} onPageChange={setPage} />
       </DataState>
@@ -130,6 +131,7 @@ describe("a list", () => {
     api.answer = () => page("a", "b");
     show(<Notes />);
     await waitFor(() => expect(rows()).toEqual(["a", "b"]));
+    expect(screen.getByText("Total 4")).toBeDefined();
 
     let answer = () => {};
     api.answer = () =>
@@ -139,6 +141,8 @@ describe("a list", () => {
     fireEvent.click(button("Next"));
     expect(screen.getByText("3–4 of 4")).toBeDefined();
     expect([rows(), isLoading()]).toEqual([["a", "b"], false]);
+    // The visible total is of the former page. Going by it could send the person to another page.
+    expect(screen.getByText("Total undefined")).toBeDefined();
     await waitFor(() => expect(api.requests[1]?.query).toEqual({ limit: 2, skip: 2 }));
     await act(async () => answer());
     await waitFor(() => expect(rows()).toEqual(["c", "d"]));

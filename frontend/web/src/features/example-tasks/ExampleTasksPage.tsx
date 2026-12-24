@@ -52,14 +52,14 @@ const FILTERED_EMPTY = { title: "No matching tasks", description: "Try a differe
 export const ExampleTasksPage = () => {
   const canWrite = useAuth().can(PermissionEnum.EXAMPLE_TASK_WRITE);
   const { search, text, setText, page, setPage } = useListParams();
-  const { data, isLoading, error, retry } = useGetExampleTasks({
+  const { data, total, isLoading, error, retry } = useGetExampleTasks({
     q: search || undefined,
     limit: PAGE_SIZE,
     skip: (page - 1) * PAGE_SIZE,
   });
   const [deleting, setDeleting] = useState<ISerialized<IExampleTask>>();
 
-  useClampedPage({ page, setPage, pageSize: PAGE_SIZE, total: data?.meta.total });
+  useClampedPage({ page, setPage, pageSize: PAGE_SIZE, total });
 
   const items = data?.items ?? [];
   const isFiltered = search !== "" || page > 1;
@@ -73,7 +73,7 @@ export const ExampleTasksPage = () => {
           type="search"
           aria-label="Search tasks"
           placeholder="Search tasks…"
-          className="mb-4 max-w-xs"
+          className="mb-4 sm:max-w-xs"
           maxLength={200}
           value={text}
           onChange={(event) => setText(event.target.value)}

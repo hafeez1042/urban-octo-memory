@@ -76,6 +76,21 @@ test.describe("the list", () => {
     await expect(page.getByText("No matching tasks")).toBeVisible();
   });
 
+  test("goes back from a search to the page it was started on", async ({ page }) => {
+    // Only somebody with more than one page has links on top.
+    await signIn(page, UserRoleEnum.ADMIN);
+    await mockExampleTasks(page, makeExampleTasks(45));
+    await page.goto(`${LIST}?page=3`);
+    await page.getByRole("link", { name: "Tasks" }).click();
+    // Only the address remembers the page now.
+    await page.reload();
+    await page.getByLabel("Search tasks").fill("Task 45");
+    await expect(page.getByRole("row")).toHaveCount(2);
+    await page.goBack();
+    await expect(page.getByText("41–45 of 45")).toBeVisible();
+    await expect(page).toHaveURL(`${LIST}?page=3`);
+  });
+
   test("steps back when the last page empties", async ({ page }) => {
     await mockExampleTasks(page, makeExampleTasks(21));
     await page.goto(`${LIST}?page=2`);
@@ -150,11 +165,13 @@ test.describe("the list", () => {
 test.describe("the form", () => {
   test.beforeEach(({ page }) => signIn(page));
 
-  test("changes one field and leaves the others as they are", async ({ page }) => {
+  test("sends only what was changed, so nothing of a colleague is undone", async ({ page }) => {
     await mockExampleTasks(page, [makeExampleTask(1, { description: "Details", completed: true })]);
     await page.goto(EDIT);
     await page.getByLabel("Title").fill("Renamed");
+    const sent = page.waitForRequest((request) => request.method() === "PATCH");
     await page.getByRole("button", { name: "Save changes" }).click();
+    expect((await sent).postDataJSON()).toEqual({ title: "Renamed" });
     await expect(page.getByText("Done", { exact: true })).toBeVisible();
     await choose(page, "Renamed", "Edit");
     await expect(page.getByLabel("Description")).toHaveValue("Details");

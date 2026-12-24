@@ -26,6 +26,7 @@ const Page = () => {
   return (
     <>
       <p>{`Signed in as ${actor.name}`}</p>
+      <input aria-label="Reply" />
       {can(PermissionEnum.AUDIT_LOG_READ) && <p>May read the log</p>}
       <button onClick={() => save(undefined)}>Send</button>
       <button onClick={() => void signOut()}>Sign out</button>
@@ -46,14 +47,19 @@ const open = () =>
   );
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const signInPage = () => screen.findByRole("heading", { name: "Sign in" });
+const signInDialog = () => screen.findByRole("dialog", { name: "Your session has ended" });
+const replyBox = () => screen.getByLabelText<HTMLInputElement>("Reply");
 
-/** One mailbox per role. */
-const answerAs = (role: UserRoleEnum) => {
-  api.answer = ({ path }) =>
-    path === "/me" ? actor(role, role) : reply(200, { data: [`Letter to the ${role}`] });
+/** One mailbox per role. `delay`: after how long the API says who signed in. */
+const answerAs = (role: UserRoleEnum, delay = 0) => {
+  api.answer = async ({ path }) => {
+    if (path !== "/me") return reply(200, { data: [`Letter to the ${role}`] });
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    return actor(role, role);
+  };
 };
-const signInAs = async (role: UserRoleEnum) => {
-  answerAs(role);
+const signInAs = async (role: UserRoleEnum, delay?: number) => {
+  answerAs(role, delay);
   click(`Continue as ${role}`);
   await screen.findByText(`Letter to the ${role}`);
 };
@@ -100,15 +106,67 @@ describe("a session that has ended", () => {
     api.answer = () => refusal(401, "not_authorized");
   };
 
-  it("leads to the sign-in page, whether noticed when loading or when saving", async () => {
+  it("leaves the page open with what was typed, whether noticed when loading or when saving", async () => {
     await openAsMember();
-    act(() => void queryClient.refetchQueries({ queryKey: ["letters"] }));
-    await signInPage();
-    await signInAs(UserRoleEnum.MEMBER);
+    fireEvent.change(replyBox(), { target: { value: "Typed for an hour" } });
+    const refresh = () => act(() => void queryClient.refetchQueries({ queryKey: ["letters"] }));
+    for (const notice of [refresh, () => click("Send")]) {
+      api.answer = () => refusal(401, "not_authorized");
+      notice();
+      await signInDialog();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await signInDialog();
 
-    api.answer = () => refusal(401, "not_authorized");
+      await signInAs(UserRoleEnum.MEMBER);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(replyBox().value).toBe("Typed for an hour");
+    }
+  });
+
+  it.each([
+    ["at once", 0],
+    ["only after their letters", 50],
+  ])("leaves nothing for somebody else, whose name arrives %s", async (_, delay) => {
+    await openAsMember();
+    fireEvent.change(replyBox(), { target: { value: "Private" } });
     click("Send");
-    await signInPage();
+    await signInDialog();
+    const seen: string[] = [];
+    const watcher = new MutationObserver(() => seen.push(document.body.textContent));
+    watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await signInAs(UserRoleEnum.ADMIN, delay);
+    watcher.disconnect();
+    expect(screen.getByText("Signed in as admin")).toBeDefined();
+    expect(seen.filter((text) => /as member.*to the admin|as admin.*to the member/.test(text))).toEqual([]);
+    expect(replyBox().value).toBe("");
+    expect(screen.queryByText("Letter to the member")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays ended, with the page open, while the person cannot be loaded", async () => {
+    await openAsMember();
+    fireEvent.change(replyBox(), { target: { value: "Typed for an hour" } });
+    click("Send");
+    await signInDialog();
+    for (const answer of [refusal(500, "internal_error", "Not now"), refusal(401, "not_authorized")]) {
+      const before = api.requests.length;
+      api.answer = () => answer;
+      click("Continue as member");
+      await waitFor(() => expect(api.requests.length).toBeGreaterThan(before));
+      if (answer.status === 500) await screen.findByText("Not now");
+      await signInDialog();
+    }
+    await signInAs(UserRoleEnum.MEMBER);
+    expect(replyBox().value).toBe("Typed for an hour");
+  });
+
+  it("shows what could not be loaded without it, once the person is back", async () => {
+    await openAsMember();
+    queryClient.removeQueries({ queryKey: ["letters"] });
+    click("Send");
+    await signInDialog();
+    await signInAs(UserRoleEnum.MEMBER);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is not assumed when a person may not do one thing, or the server fails", async () => {

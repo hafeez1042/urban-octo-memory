@@ -25,15 +25,17 @@ export const useQuery = <T>({ key, load, enabled }: IQueryConfig<T>) =>
   toResult(useBaseQuery({ queryKey: key, queryFn: load, enabled, gcTime: 0 }));
 
 /** For a list. The rows stay visible while the next page loads, so the layout does not jump. */
-export const useListQuery = <T>({ key, load, enabled }: IQueryConfig<IPage<T>>) =>
-  toResult(
-    useBaseQuery<IPage<T>>({
-      queryKey: key,
-      queryFn: load,
-      enabled,
-      placeholderData: (previous) => (previous?.items.length ? previous : undefined),
-    }),
-  );
+export const useListQuery = <T>({ key, load, enabled }: IQueryConfig<IPage<T>>) => {
+  const query = useBaseQuery<IPage<T>>({
+    queryKey: key,
+    queryFn: load,
+    enabled,
+    placeholderData: (previous) => (previous?.items.length ? previous : undefined),
+  });
+  /** Of this list, and not of the one that is still visible while it loads. */
+  const total = query.isPlaceholderData ? undefined : query.data?.meta.total;
+  return { ...toResult(query), total };
+};
 
 export interface ICursorQueryConfig<T> {
   key: readonly unknown[];

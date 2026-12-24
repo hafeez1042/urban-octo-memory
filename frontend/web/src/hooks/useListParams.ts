@@ -51,6 +51,7 @@ interface IClampedPage {
   page: number;
   setPage: (page: number, options?: { replace: boolean }) => void;
   pageSize: number;
+  /** `total` of `useListQuery`: undefined until this very list has been loaded. */
   total: number | undefined;
 }
 
