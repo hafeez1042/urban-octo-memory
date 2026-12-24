@@ -77,8 +77,9 @@ const toArguments = ({ session, readOnly }: IClaudeOptions) => {
   if (session) args.push(session.isNew ? "--session-id" : "--resume", session.id);
   else args.push("--no-session-persistence");
   args.push(...(readOnly ? READ_PERMISSIONS : workPermissions()));
-  // The project's own file: the folder of a task has it only after it was committed.
-  if (!readOnly && fs.existsSync(MCP_FILE)) args.push("--mcp-config", MCP_FILE);
+  // The project's own file: the folder of a task has it only after it was committed. A reviewer needs no servers.
+  if (readOnly) args.push("--strict-mcp-config");
+  else if (fs.existsSync(MCP_FILE)) args.push("--mcp-config", MCP_FILE);
   return args;
 };
 

@@ -13,7 +13,7 @@ It cannot be reached from the network or the internet.
 Needs Node 22, git and [Claude Code](https://code.claude.com), signed in. Add to the project's `package.json`:
 
 ```json
-"scripts": { "console": "npx --yes github:hafeez-ccs/pm-console" }
+"scripts": { "console": "npx --yes --allow-git=root github:hafeez-ccs/pm-console" }
 ```
 
 Then run `pnpm console` and open the address it prints. Every start takes the newest version, so all projects

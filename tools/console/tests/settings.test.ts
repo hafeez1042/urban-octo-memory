@@ -90,14 +90,14 @@ describe("MCP servers", () => {
     });
   });
 
-  it("can be used by Claude without asking, except in a review", async () => {
+  it("can be used by Claude without asking, and are not started for a review", async () => {
     write(".mcp.json", { mcpServers: { "my docs": { command: "node" } } });
     const { body } = await app.call<{ id: string }>("POST", "/tasks", { title: "Read the docs", prompt: "" });
     await app.waitFor(body.id, "done");
     const [build, review] = app.claudeCalls();
     expect(build?.args[build.args.indexOf("--allowedTools") + 1]).toContain("mcp__my_docs");
     expect(build?.args[build.args.indexOf("--mcp-config") + 1]).toBe(file());
-    expect(review?.args.join()).not.toMatch(/mcp/);
+    expect(review?.args.filter((arg) => arg.includes("mcp"))).toEqual(["--strict-mcp-config"]);
   });
 
   it("say which file is damaged, and leave it alone", async () => {

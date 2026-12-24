@@ -33,6 +33,7 @@ jobs:
       - run: pnpm audit --audit-level high
       - run: pnpm bundle
       - name: dist is what the code builds
+        if: runner.os == 'Linux'
         run: git diff --exit-code --stat dist
       - run: pnpm lint
       - run: pnpm check-types
