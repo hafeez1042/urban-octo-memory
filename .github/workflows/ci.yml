@@ -39,6 +39,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --audit-level high
       - run: pnpm turbo run build lint check-types test
+      - run: pnpm test:scripts
       - name: API tests on real PostgreSQL
         run: pnpm --filter @services/core test
         env:

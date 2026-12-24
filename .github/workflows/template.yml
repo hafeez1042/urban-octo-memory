@@ -37,7 +37,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm scaffold OrderItem && pnpm scaffold StockMovement --cursor
-      - run: pnpm turbo run build lint check-types test --filter=!@tools/console
+      - run: pnpm turbo run build lint check-types test --filter=!pm-console
       - run: pnpm --filter @frontend/web exec playwright install --with-deps chromium
       - run: pnpm --filter @frontend/web test:e2e
 

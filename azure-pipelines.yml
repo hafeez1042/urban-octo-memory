@@ -18,7 +18,7 @@ steps:
     displayName: Install
   - script: pnpm audit --audit-level high
     displayName: Known vulnerabilities
-  - script: pnpm turbo run build lint check-types test
+  - script: pnpm turbo run build lint check-types test && pnpm test:scripts
     displayName: Build, lint, types and tests
   - script: |
       docker compose -f docker-compose.test.yml up -d --wait

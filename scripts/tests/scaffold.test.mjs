@@ -8,13 +8,17 @@ const EXAMPLE = path.resolve(import.meta.dirname, "../../services/core/src/model
 /** Compares with ExampleTask, so there is nothing to test once a project has deleted it. */
 const test = (name, check) => base(name, { skip: !existsSync(EXAMPLE) && "ExampleTask was deleted" }, check);
 
+/** Only what the scaffolder reads, so these tests also pass in a project that has its own `Order` or `Task`. */
 const makeProject = (t) =>
   makeCopy(
     t,
-    "packages/types/src",
-    "services/core",
-    "frontend/web/src",
-    "frontend/web/e2e",
+    "*xampleTask*",
+    "*example-task*",
+    "packages/types/src/index.ts",
+    "packages/types/src/schema/user.ts",
+    "services/core/src/routes/index.ts",
+    "frontend/web/src/routes/AppRoutes.tsx",
+    "frontend/web/e2e/layout.spec.ts",
     ".prettierrc.json",
   );
 
