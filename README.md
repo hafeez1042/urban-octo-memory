@@ -44,14 +44,17 @@ Runs on this computer only and uses your own `claude` command.
 
 Azure DevOps: create a personal access token with *Code (read and write)* and *Work items (read)*, enter it in
 Settings, then push your main branch from there. After that, tasks can start from work items and end in pull requests.
-`azure-pipelines.yml` runs the checks there. The token is stored in `.pm/console/`, which git ignores.
+The token is stored in `.pm/console/`, which git ignores. `azure-pipelines.yml` runs the checks there: create a pipeline
+from it, and for pull requests add it to the branch policies of `main` as build validation.
 
 Whole project at once: put the plan, database schema and UI reference in `docs/` and run `pnpm autobuild`.
 
 ## Before production
 
-- API: `NODE_ENV=production`, `AUTH_MODE=entra`, `ENTRA_TENANT_ID`, `ENTRA_AUDIENCE`, `DATABASE_URL`, `DATABASE_SSL=true`,
-  `CORS_ORIGIN`, and `TRUST_PROXY_HOPS`: how many proxies are in front of it, nginx included.
-- Web image: build arguments `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_SCOPE`.
-- Entra app roles: `admin`, `member`, `viewer`. People without one get read-only access.
-- Run the `migrate` image with the same settings before each new version.
+- `api` image: `AUTH_MODE=entra`, `ENTRA_TENANT_ID`, `ENTRA_AUDIENCE`, `DATABASE_URL`, `DATABASE_SSL=true`, `CORS_ORIGIN`,
+  and `TRUST_PROXY_HOPS`: how many proxies are in front of it, nginx included.
+- `migrate` image: run it with the same settings before each new version.
+- `web` image: build arguments `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_SCOPE`; at run time `API_URL`,
+  such as `https://api.example.com`, without a slash at the end.
+- Entra: register the address of the web app as a redirect URI of type *Single-page application*, and create the app
+  roles `admin`, `member` and `viewer`. People without a role can only read.

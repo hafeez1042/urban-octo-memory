@@ -296,6 +296,9 @@ importers:
       sequelize:
         specifier: ^6.37.8
         version: 6.37.8(pg-hstore@2.3.4)(pg@8.23.1)
+      sequelize-cli:
+        specifier: ^6.6.5
+        version: 6.6.5
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -333,9 +336,6 @@ importers:
       jose:
         specifier: ^6.3.1
         version: 6.3.1
-      sequelize-cli:
-        specifier: ^6.6.5
-        version: 6.6.5
       supertest:
         specifier: ^7.3.2
         version: 7.3.2

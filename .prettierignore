@@ -4,9 +4,4 @@ tools/console/ui/primitives
 # Tables stay compact: Claude reads these files with every task
 *.md
 pnpm-lock.yaml
-lib
-dist
-coverage
-playwright-report
-test-results
 .pm

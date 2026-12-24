@@ -6,6 +6,7 @@ pool:
   vmImage: ubuntu-latest
 
 variables:
+  CI: "true"
   TURBO_TELEMETRY_DISABLED: "1"
   TURBO_UI: "false"
 
