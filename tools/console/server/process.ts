@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { UserError } from "./errors.ts";
 
 export const IS_WINDOWS = process.platform === "win32";
@@ -8,7 +8,8 @@ const SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGKILL"];
 /** How long a program gets each time. */
 const GRACE_MS = 3000;
 const MINUTE_MS = 60_000;
-const running = new Set<ChildProcess>();
+/** Every program that runs, with the numbers of what it is known to have started. */
+const running = new Map<ChildProcess, Set<number>>();
 let isClosing = false;
 
 export interface IRunOptions {
@@ -31,6 +32,24 @@ export interface IRunResult {
   errorOutput: string;
 }
 
+/** Also finds what left the group, such as the web server that Playwright starts for its tests. */
+const addDescendants = (family: Set<number>) => {
+  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid="], { encoding: "utf8" });
+  const processes = (stdout ?? "").split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  // Going through a set also visits what is added on the way: children of children.
+  for (const member of family) {
+    for (const [pid = 0, parent] of processes) if (parent === member) family.add(pid);
+  }
+};
+
+const send = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(pid, signal);
+  } catch {
+    // It has ended already.
+  }
+};
+
 /** Signals the whole process tree: a shell or `pnpm` would otherwise leave its children running. */
 const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
   if (!child.pid) return;
@@ -41,11 +60,11 @@ const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
     );
     return;
   }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    // Everything in it has ended already.
-  }
+  const family = running.get(child) ?? new Set();
+  addDescendants(family.add(child.pid));
+  send(-child.pid, signal);
+  // Asked politely, a program ends the servers it started by itself. Forced, it leaves them behind.
+  if (signal !== "SIGINT") family.forEach((pid) => send(pid, signal));
 };
 
 /** Also lets go of the output, which a program that escaped the tree could hold open forever. */
@@ -71,8 +90,9 @@ const stop = (child: ChildProcess, [signal = "SIGKILL", ...firmer] = SIGNALS) =>
  */
 export const stopAll = async () => {
   isClosing = true;
-  const ended = [...running].map((child) => new Promise((resolve) => child.once("close", resolve)));
-  running.forEach((child) => stop(child));
+  const children = [...running.keys()];
+  const ended = children.map((child) => new Promise((resolve) => child.once("close", resolve)));
+  children.forEach((child) => stop(child));
   await Promise.all(ended);
 };
 
@@ -87,7 +107,7 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
       detached: !IS_WINDOWS,
       windowsHide: true,
     });
-    running.add(child);
+    running.set(child, new Set());
     const onAbort = () => stop(child);
     options.signal?.addEventListener("abort", onAbort, { once: true });
     let isLate = false;

@@ -93,6 +93,37 @@ describe("running a program", () => {
     15_000,
   );
 
+  it.skipIf(IS_WINDOWS).each([
+    ["when the program does not react", "process.on('SIGINT', () => {}); start();"],
+    [
+      "when what started the program ended at once",
+      `require("child_process").spawn(process.execPath, ["-e", process.env.INNER], { stdio: "inherit" }); setInterval(() => {}, 1000);`,
+    ],
+  ])(
+    "also ends a server in a group of its own, %s",
+    async (_, script) => {
+      const start = `const start = () => {
+        const options = { detached: true, stdio: "ignore" };
+        const server = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], options);
+        console.log(server.pid);
+        setInterval(() => {}, 1000);
+      };`;
+      const controller = new AbortController();
+      let pid = 0;
+      const onLine = (line: string) => {
+        pid = Number(line);
+        controller.abort(new Error("Stopped"));
+      };
+      const env = { INNER: `${start} process.on("SIGINT", () => {}); start();` };
+      await expect(node(start + script, { signal: controller.signal, onLine, env })).rejects.toThrow(
+        "Stopped",
+      );
+      expect(pid).toBeGreaterThan(0);
+      await waitUntil("the server has ended", () => !isAlive(pid));
+    },
+    15_000,
+  );
+
   it("also ends the web server that Playwright started for its tests", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "playwright-"));
     const file = (name: string, text: string) => fs.writeFileSync(path.join(folder, name), text);
@@ -120,7 +151,7 @@ describe("running a program", () => {
     await waitUntil("the server answers", isServing);
     controller.abort(new Error("Stopped"));
     await stopped;
-    expect(await isServing()).toBe(false);
+    await waitUntil("the server has ended", async () => !(await isServing()));
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 30_000);
 
