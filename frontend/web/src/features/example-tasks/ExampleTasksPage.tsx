@@ -10,6 +10,7 @@ import { Pager } from "@repo/ui/patterns/Pagination";
 import { Button } from "@repo/ui/primitives/button";
 import { Input } from "@repo/ui/primitives/input";
 import { useClampedPage, useListParams } from "@/hooks/useListParams";
+import { useOrigin } from "@/hooks/useOrigin";
 import { useDeleteExampleTask } from "@/mutations/useExampleTaskMutations";
 import { useAuth } from "@/providers/AuthProvider";
 import { useGetExampleTasks } from "@/queries/useGetExampleTasks";
@@ -19,7 +20,9 @@ const PAGE_SIZE = 20;
 
 const NewTaskButton = () => (
   <Button asChild>
-    <Link to="/example-tasks/new">New task</Link>
+    <Link to="/example-tasks/new" state={useOrigin()}>
+      New task
+    </Link>
   </Button>
 );
 
@@ -36,7 +39,9 @@ const DeleteTaskDialog = ({ task, onClose }: IDeleteTaskDialogProps) => {
       title={`Delete “${task.title}”?`}
       description="It will be removed from your list."
       confirmLabel="Delete task"
-      onConfirm={() => deleteTask.save(task.id)}
+      pendingLabel="Deleting…"
+      isPending={deleteTask.isPending}
+      onConfirm={() => deleteTask.save(task.id, { onSuccess: onClose })}
       onClose={onClose}
     />
   );
@@ -69,6 +74,7 @@ export const ExampleTasksPage = () => {
           aria-label="Search tasks"
           placeholder="Search tasks…"
           className="mb-4 max-w-xs"
+          maxLength={200}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />

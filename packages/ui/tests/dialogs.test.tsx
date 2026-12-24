@@ -18,20 +18,31 @@ const press = (element: HTMLElement, key = "Enter") => {
   fireEvent.keyDown(element, { key });
 };
 
-const Deleting = ({ onDelete }: { onDelete: () => void }) => {
+interface IDeletingProps {
+  onDelete: () => void;
+  isPending?: boolean;
+  isDeleted?: boolean;
+}
+
+const Deleting = ({ onDelete, isPending = false, isDeleted = false }: IDeletingProps) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <RowMenu
-        label="Report"
-        actions={[{ label: "Edit", onSelect: vi.fn() }]}
-        destructive={{ label: "Delete", onSelect: () => setIsOpen(true) }}
-      />
+      <h1 tabIndex={-1}>Reports</h1>
+      {!isDeleted && (
+        <RowMenu
+          label="Report"
+          actions={[{ label: "Edit", onSelect: vi.fn() }]}
+          destructive={{ label: "Delete", onSelect: () => setIsOpen(true) }}
+        />
+      )}
       <ConfirmDialog
-        open={isOpen}
+        open={isOpen && !isDeleted}
         title="Delete “Report”?"
         description="It is lost."
         confirmLabel="Delete report"
+        pendingLabel="Deleting…"
+        isPending={isPending}
         onConfirm={onDelete}
         onClose={() => setIsOpen(false)}
       />
@@ -59,13 +70,32 @@ describe("RowMenu with ConfirmDialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(button("Actions for Report")));
   });
 
-  it("confirms once and closes", async () => {
+  it("can be left with Escape", async () => {
     const onDelete = vi.fn();
     render(<Deleting onDelete={onDelete} />);
     await open();
-    fireEvent.click(button("Delete report"));
+    press(button("Cancel"), "Escape");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("stays until it has worked, cannot be confirmed twice, and then goes back to the page", async () => {
+    const onDelete = vi.fn();
+    const { rerender } = render(<Deleting onDelete={onDelete} />);
+    await open();
+    fireEvent.click(button("Delete report"));
     expect(onDelete).toHaveBeenCalledOnce();
+
+    rerender(<Deleting onDelete={onDelete} isPending />);
+    expect((button("Deleting…") as HTMLButtonElement).disabled).toBe(true);
+    // It failed: the person can try again.
+    rerender(<Deleting onDelete={onDelete} />);
+    expect((button("Delete report") as HTMLButtonElement).disabled).toBe(false);
+
+    // The row is gone, and the button that opened the menu with it.
+    rerender(<Deleting onDelete={onDelete} isDeleted />);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Reports"));
   });
 });
 

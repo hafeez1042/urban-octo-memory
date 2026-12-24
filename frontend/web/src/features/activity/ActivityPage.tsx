@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateTime } from "@/lib/format";
 import { useGetAuditLogs } from "@/queries/useGetAuditLogs";
 
-/** `example_task.created` → `Example task created` */
+/** `order_item.created` → `Order item created` */
 const describeEvent = (event: string) => {
   const words = event.replaceAll(/[._]/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);

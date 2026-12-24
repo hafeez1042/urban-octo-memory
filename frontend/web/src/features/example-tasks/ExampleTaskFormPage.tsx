@@ -7,7 +7,8 @@ import { FormActions, FormField } from "@repo/ui/patterns/Form";
 import { PageHeader } from "@repo/ui/patterns/PageHeader";
 import { Input } from "@repo/ui/primitives/input";
 import { Textarea } from "@repo/ui/primitives/textarea";
-import { applyFieldErrors } from "@/lib/applyFieldErrors";
+import { useReturnPath } from "@/hooks/useOrigin";
+import { showError } from "@/lib/showError";
 import { useCreateExampleTask, useUpdateExampleTask } from "@/mutations/useExampleTaskMutations";
 import { useGetExampleTask } from "@/queries/useGetExampleTasks";
 
@@ -21,6 +22,7 @@ interface ITaskValues {
 
 const ExampleTaskForm = ({ id, values }: { id?: string; values: ITaskValues }) => {
   const navigate = useNavigate();
+  const listPath = useReturnPath(LIST_PATH);
   const createTask = useCreateExampleTask();
   const updateTask = useUpdateExampleTask();
   const form = useForm<ITaskValues>({ resolver: zodResolver(formSchema), defaultValues: values });
@@ -28,8 +30,8 @@ const ExampleTaskForm = ({ id, values }: { id?: string; values: ITaskValues }) =
 
   const submit = form.handleSubmit((input) => {
     const outcome = {
-      onSuccess: () => void navigate(LIST_PATH),
-      onError: (error: Error) => applyFieldErrors(error, form.setError),
+      onSuccess: () => void navigate(listPath),
+      onError: (error: Error) => showError(error, form),
     };
     if (id) updateTask.save({ id, ...input }, outcome);
     else createTask.save({ ...input, completed: false }, outcome);
@@ -47,7 +49,7 @@ const ExampleTaskForm = ({ id, values }: { id?: string; values: ITaskValues }) =
         submitLabel={id ? "Save changes" : "Create task"}
         pendingLabel={id ? "Saving…" : "Creating…"}
         isPending={createTask.isPending || updateTask.isPending}
-        cancelTo={LIST_PATH}
+        cancelTo={listPath}
       />
     </form>
   );
@@ -55,10 +57,11 @@ const ExampleTaskForm = ({ id, values }: { id?: string; values: ITaskValues }) =
 
 export const ExampleTaskFormPage = () => {
   const { id } = useParams();
+  const listPath = useReturnPath(LIST_PATH);
   const { data: task, isLoading, error, retry } = useGetExampleTask(id);
   return (
     <>
-      <PageHeader title={id ? "Edit task" : "New task"} back={{ to: LIST_PATH, label: "Tasks" }} />
+      <PageHeader title={id ? "Edit task" : "New task"} back={{ to: listPath, label: "Tasks" }} />
       <DataState isLoading={isLoading} error={error} onRetry={retry}>
         <ExampleTaskForm
           key={id}

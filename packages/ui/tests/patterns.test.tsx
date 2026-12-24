@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { Link, MemoryRouter, Route, Routes, useNavigate, useSearchParams } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../src/patterns/AppShell";
 import { DataState } from "../src/patterns/DataState";
 import { FormActions, FormField } from "../src/patterns/Form";
@@ -11,6 +11,14 @@ import { LoadMore, Pager } from "../src/patterns/Pagination";
 const show = (element: ReactElement, path = "/") =>
   render(<MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>);
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const link = (name: string) => screen.getByRole("link", { name });
+
+// jsdom has no layout, so nothing can scroll.
+const scrollTo = vi.fn();
+const scrollIntoView = vi.fn();
+vi.stubGlobal("scrollTo", scrollTo);
+Element.prototype.scrollIntoView = scrollIntoView;
+beforeEach(() => vi.clearAllMocks());
 
 describe("Pager", () => {
   const pager = (page: number, total?: number, onPageChange = vi.fn()) => {
@@ -84,7 +92,51 @@ describe("PageHeader", () => {
     show(<PageHeader title="Edit task" back={{ to: "/tasks", label: "Tasks" }} />);
     expect(screen.getByRole("heading", { level: 1, name: "Edit task" })).toBeDefined();
     expect(document.title).toBe("Edit task");
-    expect(screen.getByRole("link", { name: "Tasks" }).getAttribute("href")).toBe("/tasks");
+    expect(link("Tasks").getAttribute("href")).toBe("/tasks");
+  });
+
+  const ListPage = () => {
+    const [params, setParams] = useSearchParams();
+    return (
+      <>
+        <PageHeader title="Tasks" action={<Link to="/tasks/new">New task</Link>} />
+        <button onClick={() => setParams({ page: "2" })}>Next</button>
+        {params.get("page")}
+      </>
+    );
+  };
+  const NewPage = () => {
+    const navigate = useNavigate();
+    return (
+      <>
+        <PageHeader title="New task" />
+        <button onClick={() => void navigate(-1)}>Browser back</button>
+      </>
+    );
+  };
+
+  it("starts at the top of a page that a link opened, and leaves the rest to the browser", () => {
+    show(
+      <Routes>
+        <Route path="/tasks" element={<ListPage />} />
+        <Route path="/tasks/new" element={<NewPage />} />
+      </Routes>,
+      "/tasks",
+    );
+    // The first page: Tab must still go to "Skip to content".
+    expect(document.activeElement).toBe(document.body);
+    button("Next").focus();
+    fireEvent.click(button("Next"));
+    expect(screen.getByText("2")).toBeDefined();
+    expect(document.activeElement).toBe(button("Next"));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(link("New task"));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "New task" }));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    fireEvent.click(button("Browser back"));
+    expect(screen.getByRole("heading", { name: "Tasks" })).toBeDefined();
+    expect(scrollTo).toHaveBeenCalledOnce();
   });
 });
 
@@ -115,7 +167,7 @@ describe("FormField", () => {
 describe("FormActions", () => {
   it("has Cancel first and the main action last, which cannot be pressed twice", () => {
     show(<FormActions submitLabel="Create" pendingLabel="Creating…" isPending cancelTo="/tasks" />);
-    expect(screen.getByRole("link", { name: "Cancel" }).getAttribute("href")).toBe("/tasks");
+    expect(link("Cancel").getAttribute("href")).toBe("/tasks");
     expect(button("Creating…").disabled).toBe(true);
     expect(screen.queryByText("Create")).toBeNull();
   });
@@ -129,14 +181,42 @@ describe("AppShell", () => {
 
   it("marks where you are, and lets keyboard users skip to the page", () => {
     show(<AppShell name="Shop" navigation={places}>Page</AppShell>, "/tasks/new");
-    expect(screen.getByRole("link", { name: "Tasks" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "Chats" }).getAttribute("aria-current")).toBeNull();
-    const target = screen.getByRole("link", { name: "Skip to content" }).getAttribute("href");
+    expect(link("Tasks").getAttribute("aria-current")).toBe("page");
+    expect(link("Chats").getAttribute("aria-current")).toBeNull();
+    const target = link("Skip to content").getAttribute("href");
     expect(document.querySelector(target ?? "")?.textContent).toBe("Page");
+  });
+
+  it("brings the link of this page into view, wherever it is in the row", () => {
+    show(<AppShell name="Shop" navigation={places}>Page</AppShell>, "/tasks");
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Tasks"));
+    fireEvent.click(link("Chats"));
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Chats"));
   });
 
   it("has no navigation when there is only one place to go", () => {
     show(<AppShell name="Shop" navigation={places.slice(0, 1)}>Page</AppShell>);
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("survives a page that crashes, and other pages still work", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const Broken = () => {
+      throw new Error("No such field");
+    };
+    show(
+      <AppShell name="Shop" navigation={places}>
+        <Routes>
+          <Route path="/tasks" element={<Broken />} />
+          <Route path="/chats" element="Chats are fine" />
+        </Routes>
+      </AppShell>,
+      "/tasks",
+    );
+    expect(screen.getByRole("alert").textContent).toBe("Something went wrongReload");
+    fireEvent.click(link("Chats"));
+    expect(screen.getByText("Chats are fine")).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+    log.mockRestore();
   });
 });

@@ -19,7 +19,9 @@ export const useReturnFocus = () => {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      opener.current?.focus();
+      // What opened it may be gone too, such as a row that was deleted.
+      const target = opener.current?.isConnected ? opener.current : document.querySelector("h1");
+      target?.focus();
     },
   };
 };

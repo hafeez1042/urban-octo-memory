@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/errors/ApiError";
 
 const MAX_RETRIES = 2;
@@ -10,6 +10,20 @@ const shouldRetry = (failures: number, error: Error) => {
   return failures < MAX_RETRIES && (status === 0 || status > SERVER_ERROR);
 };
 
-export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: shouldRetry, staleTime: 10_000 }, mutations: { retry: false } },
+/** The session is `null` once it has ended, so one refusal anywhere leads to the sign-in page. */
+const onError = (error: Error) => {
+  if (!(error instanceof ApiError && error.isSignedOut)) return;
+  void queryClient.invalidateQueries({ queryKey: ["session"] });
+};
+
+/** Being offline is a failure like any other. By default a request would wait, and look like missing data. */
+const networkMode = "always";
+
+export const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
+  defaultOptions: {
+    queries: { networkMode, refetchOnReconnect: true, retry: shouldRetry, staleTime: 10_000 },
+    mutations: { networkMode, retry: false },
+  },
 });

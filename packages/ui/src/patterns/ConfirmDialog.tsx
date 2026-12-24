@@ -1,7 +1,7 @@
 import { useReturnFocus } from "../lib/returnFocus";
+import { Button } from "../primitives/button";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -17,6 +17,9 @@ export interface IConfirmDialogProps {
   /** What is lost. */
   description: string;
   confirmLabel: string;
+  pendingLabel: string;
+  isPending: boolean;
+  /** Close it once that has worked, so a failure can be tried again and nothing is sent twice. */
   onConfirm: () => void;
   onClose: () => void;
 }
@@ -25,14 +28,14 @@ export const ConfirmDialog = (props: IConfirmDialogProps) => (
   <AlertDialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
     <AlertDialogContent {...useReturnFocus()}>
       <AlertDialogHeader>
-        <AlertDialogTitle className="break-words">{props.title}</AlertDialogTitle>
-        <AlertDialogDescription>{props.description}</AlertDialogDescription>
+        <AlertDialogTitle className="wrap-anywhere">{props.title}</AlertDialogTitle>
+        <AlertDialogDescription className="wrap-anywhere">{props.description}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={props.onConfirm}>
-          {props.confirmLabel}
-        </AlertDialogAction>
+        <Button variant="destructive" disabled={props.isPending} onClick={props.onConfirm}>
+          {props.isPending ? props.pendingLabel : props.confirmLabel}
+        </Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

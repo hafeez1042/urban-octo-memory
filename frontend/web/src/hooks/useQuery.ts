@@ -1,4 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useQuery as useBaseQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery as useBaseQuery, type UseQueryResult } from "@tanstack/react-query";
+import { toast } from "@repo/ui/primitives/sonner";
 import type { IPage } from "@/lib/AbstractService";
 
 export interface IQueryConfig<T> {
@@ -8,11 +9,31 @@ export interface IQueryConfig<T> {
   enabled?: boolean;
 }
 
-/** The previous page stays visible while the next one loads, so the layout does not jump. */
-export const useQuery = <T>({ key, load, enabled }: IQueryConfig<T>) => {
-  const query = useBaseQuery({ queryKey: key, queryFn: load, enabled, placeholderData: keepPreviousData });
-  return { data: query.data, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() };
-};
+/** When a refresh fails, what is on the screen stays: someone may be typing in it. */
+const errorOf = ({ data, error }: Pick<UseQueryResult, "data" | "error">) =>
+  data === undefined ? error : null;
+
+const toResult = <T>(query: UseQueryResult<T>) => ({
+  data: query.data,
+  isLoading: query.isLoading,
+  error: errorOf(query),
+  retry: () => void query.refetch(),
+});
+
+/** For one record. Always loaded again when a page opens, so a form never starts from an old copy. */
+export const useQuery = <T>({ key, load, enabled }: IQueryConfig<T>) =>
+  toResult(useBaseQuery({ queryKey: key, queryFn: load, enabled, gcTime: 0 }));
+
+/** For a list. The rows stay visible while the next page loads, so the layout does not jump. */
+export const useListQuery = <T>({ key, load, enabled }: IQueryConfig<IPage<T>>) =>
+  toResult(
+    useBaseQuery<IPage<T>>({
+      queryKey: key,
+      queryFn: load,
+      enabled,
+      placeholderData: (previous) => (previous?.items.length ? previous : undefined),
+    }),
+  );
 
 export interface ICursorQueryConfig<T> {
   key: readonly unknown[];
@@ -27,13 +48,17 @@ export const useCursorQuery = <T>({ key, load }: ICursorQueryConfig<T>) => {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.meta.nextCursor ?? undefined,
   });
+  const loadMore = async () => {
+    const { isFetchNextPageError, error } = await query.fetchNextPage();
+    if (isFetchNextPageError) toast.error(error?.message);
+  };
   return {
     items: query.data?.pages.flatMap((page) => page.items) ?? [],
     isLoading: query.isLoading,
-    error: query.error,
+    error: errorOf(query),
     retry: () => void query.refetch(),
     hasMore: query.hasNextPage,
     isLoadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
+    loadMore: () => void loadMore(),
   };
 };

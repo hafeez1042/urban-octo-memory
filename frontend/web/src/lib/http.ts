@@ -4,7 +4,6 @@ import { authClient } from "./auth";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "/api/v1";
 const TIMEOUT_MS = 30_000;
-const NETWORK_MESSAGE = "Can’t reach the server. Check your connection and try again.";
 
 export interface IRequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
@@ -27,7 +26,7 @@ export const http = async <T>(path: string, options: IRequestOptions = {}): Prom
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => {
-    throw new ApiError(NETWORK_MESSAGE, { status: 0 });
+    throw ApiError.unreachable();
   });
 
   const payload = (await response.json().catch(() => null)) as IAPIV1Response<T> | null;

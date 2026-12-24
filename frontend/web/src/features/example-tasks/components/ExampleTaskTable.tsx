@@ -4,6 +4,7 @@ import type { ISerialized } from "@repo/types/src/types.sql";
 import { RowMenu } from "@repo/ui/patterns/RowMenu";
 import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui/primitives/table";
+import { useOrigin } from "@/hooks/useOrigin";
 import { formatDateTime } from "@/lib/format";
 import { useUpdateExampleTask } from "@/mutations/useExampleTaskMutations";
 
@@ -17,9 +18,10 @@ export interface IExampleTaskTableProps {
 
 export const ExampleTaskTable = ({ items, canWrite, onDelete }: IExampleTaskTableProps) => {
   const navigate = useNavigate();
+  const origin = useOrigin();
   const updateTask = useUpdateExampleTask();
   const actionsFor = ({ id, completed }: IRow) => [
-    { label: "Edit", onSelect: () => void navigate(`/example-tasks/${id}/edit`) },
+    { label: "Edit", onSelect: () => void navigate(`/example-tasks/${id}/edit`, { state: origin }) },
     {
       label: completed ? "Reopen" : "Mark as done",
       onSelect: () => updateTask.save({ id, completed: !completed }),
@@ -43,7 +45,7 @@ export const ExampleTaskTable = ({ items, canWrite, onDelete }: IExampleTaskTabl
       <TableBody>
         {items.map((task) => (
           <TableRow key={task.id}>
-            <TableCell className="max-w-64 truncate font-medium" title={task.title}>
+            <TableCell className="w-full max-w-0 truncate font-medium" title={task.title}>
               {task.title}
             </TableCell>
             <TableCell>

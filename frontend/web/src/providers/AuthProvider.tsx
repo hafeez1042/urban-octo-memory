@@ -1,10 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { IActor, PermissionEnum } from "@repo/types/src/schema/user";
 import { DataState } from "@repo/ui/patterns/DataState";
-import { ApiError } from "@/errors/ApiError";
+import { Button } from "@repo/ui/primitives/button";
 import { SignInPage } from "@/features/auth/SignInPage";
 import { queryClient } from "@/hooks/queryClient";
 import { authClient } from "@/lib/auth";
+import { showError } from "@/lib/showError";
 import { useGetSession } from "@/queries/useGetSession";
 
 interface IAuthContext {
@@ -17,23 +18,31 @@ const AuthContext = createContext<IAuthContext | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const { data: actor, isLoading, error, retry } = useGetSession();
-  const isSignedOut = actor === null || (error instanceof ApiError && error.isSignedOut);
-  if (isSignedOut) return <SignInPage onSignedIn={retry} />;
+  /** Nothing that one person saw may be left for the next. */
+  const startOver = () => {
+    queryClient.clear();
+    retry();
+  };
+  const signOut = () => authClient.signOut().then(startOver, showError);
+
+  if (actor === null) return <SignInPage onSignedIn={startOver} />;
   if (!actor) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl space-y-4 px-4 py-8">
         <DataState isLoading={isLoading} error={error} onRetry={retry}>
           {null}
         </DataState>
+        {error && (
+          <div className="flex justify-center">
+            <Button variant="ghost" onClick={() => void signOut()}>
+              Sign out
+            </Button>
+          </div>
+        )}
       </main>
     );
   }
 
-  const signOut = async () => {
-    await authClient.signOut();
-    queryClient.clear();
-    retry();
-  };
   const can = (permission: PermissionEnum) => actor.permissions.includes(permission);
   return <AuthContext.Provider value={{ actor, can, signOut }}>{children}</AuthContext.Provider>;
 };

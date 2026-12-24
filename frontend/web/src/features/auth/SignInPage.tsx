@@ -1,16 +1,14 @@
 import { UserRoleEnum } from "@repo/types/src/schema/user";
 import { Button } from "@repo/ui/primitives/button";
 import { authClient, isDevAuth } from "@/lib/auth";
+import { showError } from "@/lib/showError";
 
 export interface ISignInPageProps {
   onSignedIn: () => void;
 }
 
 export const SignInPage = ({ onSignedIn }: ISignInPageProps) => {
-  const signIn = async (role?: UserRoleEnum) => {
-    await authClient.signIn(role);
-    onSignedIn();
-  };
+  const signIn = (role?: UserRoleEnum) => authClient.signIn(role).then(onSignedIn, showError);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-xs flex-col justify-center gap-6 px-4">

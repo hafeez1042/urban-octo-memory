@@ -65,6 +65,7 @@ export const Wizard = (props: IWizardProps) => {
   const [current, setCurrent] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const hasMoved = useRef(false);
+  const isChecking = useRef(false);
   const step = steps[current];
   const isLast = current === steps.length - 1;
 
@@ -77,13 +78,20 @@ export const Wizard = (props: IWizardProps) => {
   if (!step) return null;
 
   const goTo = (index: number) => {
+    if (isPending || isChecking.current) return;
     hasMoved.current = true;
     setCurrent(index);
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (step.validate && !(await step.validate())) return;
+    if (isChecking.current) return;
+    isChecking.current = true;
+    try {
+      if (step.validate && !(await step.validate())) return;
+    } finally {
+      isChecking.current = false;
+    }
     if (isLast) onFinish();
     else goTo(current + 1);
   };
@@ -91,7 +99,7 @@ export const Wizard = (props: IWizardProps) => {
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className="mx-auto max-w-2xl space-y-8">
       <StepTabs steps={steps} current={current} onSelect={goTo} />
-      <section className="min-h-64 space-y-6">
+      <section key={current} className="min-h-64 space-y-6">
         <h2 ref={heading} tabIndex={-1} className="text-lg font-medium outline-none">
           {step.title}
         </h2>
@@ -107,7 +115,12 @@ export const Wizard = (props: IWizardProps) => {
             Back
           </Button>
         )}
-        <Button type="submit" disabled={isPending}>
+        <Button
+          type="submit"
+          disabled={isPending}
+          // The second click of a double-click on Next would press the button of the next step.
+          onClick={(event) => event.detail > 1 && event.preventDefault()}
+        >
           {isLast ? (isPending ? props.pendingLabel : props.finishLabel) : "Next"}
         </Button>
       </div>

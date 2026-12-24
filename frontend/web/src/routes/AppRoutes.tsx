@@ -1,7 +1,7 @@
 import { Link, Navigate, Route, Routes } from "react-router";
 import { PermissionEnum } from "@repo/types/src/schema/user";
 import { AppShell } from "@repo/ui/patterns/AppShell";
-import { Message } from "@repo/ui/patterns/DataState";
+import { PageHeader } from "@repo/ui/patterns/PageHeader";
 import { Button } from "@repo/ui/primitives/button";
 import { ActivityPage } from "@/features/activity/ActivityPage";
 import { ExampleTaskFormPage } from "@/features/example-tasks/ExampleTaskFormPage";
@@ -33,14 +33,12 @@ const PAGES = [
 ];
 
 const NotFound = () => (
-  <Message
-    title="Page not found"
-    action={
-      <Button variant="outline" asChild>
-        <Link to="/">Go to start</Link>
-      </Button>
-    }
-  />
+  <>
+    <PageHeader title="Page not found" />
+    <Button variant="outline" asChild>
+      <Link to="/">Go to start</Link>
+    </Button>
+  </>
 );
 
 export const AppRoutes = () => {
