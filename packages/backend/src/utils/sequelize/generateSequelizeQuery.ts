@@ -1,102 +1,64 @@
-import { FindOptions, Op, WhereOptions } from "sequelize";
-import { IFieldFilter, IQueryStringParams } from "@repo/types/lib/types";
+import { Op, type FindOptions, type WhereOptions } from "sequelize";
+import type { IFilterConditions, IQueryOptions } from "@repo/types/lib/types";
+import { ValidationError } from "../../errors/ValidationError";
 
-export const generateSequelizeQuery = (
-  params: IQueryStringParams,
-  searchFilter?: (q: string) => WhereOptions,
-  additionalWhereClauses?: WhereOptions,
-  excludeFilter?: string[]
-): FindOptions => {
-  if (!params) return {};
-  const sequelizeQuery: FindOptions = {};
+const OPERATORS = {
+  eq: Op.eq,
+  neq: Op.ne,
+  lt: Op.lt,
+  lte: Op.lte,
+  gt: Op.gt,
+  gte: Op.gte,
+  in: Op.in,
+  nin: Op.notIn,
+} as const;
 
-  if (params.q && searchFilter) {
-    sequelizeQuery.where = {
-      ...sequelizeQuery.where,
-      [Op.or]: { ...searchFilter(params.q) },
-    };
-  }
+const TEXT_PATTERNS = {
+  contains: (value: string) => `%${value}%`,
+  startsWith: (value: string) => `${value}%`,
+  endsWith: (value: string) => `%${value}`,
+} as const;
 
-  if (additionalWhereClauses) {
-    sequelizeQuery.where = {
-      ...sequelizeQuery.where,
-      ...additionalWhereClauses, // Combining existing where conditions with additional ones
-    };
-  }
+/** Makes `%` and `_` in user input literal. */
+export const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
-  if (params.filter) {
-    Object.keys(params.filter).forEach((field) => {
-      if (excludeFilter && excludeFilter.includes(field)) return;
-      if (!Object.keys(params.filter![field]!).length) return;
-      sequelizeQuery.where = {
-        ...sequelizeQuery.where,
-        [field]: convertFieldFilterToSequelize(params.filter![field]!),
-      };
-    });
-  }
+const toConditions = (conditions: IFilterConditions): WhereOptions[] => [
+  ...Object.entries(OPERATORS)
+    .filter(([key]) => conditions[key as keyof typeof OPERATORS] !== undefined)
+    .map(([key, operator]) => ({ [operator]: conditions[key as keyof typeof OPERATORS] })),
+  ...Object.entries(TEXT_PATTERNS)
+    .filter(([key]) => conditions[key as keyof typeof TEXT_PATTERNS] !== undefined)
+    .map(([key, pattern]) => ({
+      [Op.iLike]: pattern(escapeLike(conditions[key as keyof typeof TEXT_PATTERNS] as string)),
+    })),
+];
 
-  if (params.orderBy) {
-    sequelizeQuery.order = [
-      [params.orderBy, params.order === "dsc" ? "DESC" : "ASC"],
-    ];
-  }
+export interface IQueryRules {
+  /** The only columns a client may filter or sort by. */
+  columns: ReadonlySet<string>;
+  search?: (text: string) => WhereOptions;
+  scope?: WhereOptions;
+}
 
-  if (params.limit) {
-    sequelizeQuery.limit = params.limit;
-  }
-
-  if (params.skip) {
-    sequelizeQuery.offset = params.skip;
-  }
-  if (params.deleted) {
-    sequelizeQuery.paranoid = false;
-  }
-
-  return sequelizeQuery;
+const assertColumn = (columns: ReadonlySet<string>, column: string, path: string) => {
+  if (!columns.has(column)) throw new ValidationError({ [path]: ["Unknown field"] });
 };
 
-function convertFieldFilterToSequelize(
-  filter: IFieldFilter[string]
-): FindOptions {
-  const sequelizeFilter: FindOptions = {};
+/** Clauses are ANDed as a list so no filter can overwrite the scope. */
+export const buildWhere = (query: IQueryOptions, rules: IQueryRules): WhereOptions => {
+  const clauses: WhereOptions[] = [];
+  if (rules.scope) clauses.push(rules.scope);
+  if (query.q && rules.search) clauses.push(rules.search(escapeLike(query.q)));
+  if (query.updatedSince) clauses.push({ updated_at: { [Op.gte]: new Date(query.updatedSince) } });
+  for (const [column, conditions] of Object.entries(query.filter ?? {})) {
+    assertColumn(rules.columns, column, `query.filter.${column}`);
+    for (const condition of toConditions(conditions)) clauses.push({ [column]: condition });
+  }
+  return { [Op.and]: clauses };
+};
 
-  Object.keys(filter).forEach((key) => {
-    switch (key) {
-      case "startsWith":
-        sequelizeFilter[Op.startsWith] = filter.startsWith;
-        break;
-      case "contains":
-        sequelizeFilter[Op.substring] = filter.contains;
-        break;
-      case "endsWith":
-        sequelizeFilter[Op.endsWith] = filter.endsWith;
-        break;
-      case "eq":
-        sequelizeFilter[Op.eq] = filter.eq;
-        break;
-      case "neq":
-        sequelizeFilter[Op.ne] = filter.neq;
-        break;
-      case "lt":
-        sequelizeFilter[Op.lt] = filter.lt;
-        break;
-      case "lte":
-        sequelizeFilter[Op.lte] = filter.lte;
-        break;
-      case "gt":
-        sequelizeFilter[Op.gt] = filter.gt;
-        break;
-      case "gte":
-        sequelizeFilter[Op.gte] = filter.gte;
-        break;
-      case "in":
-        sequelizeFilter[Op.in] = filter.in;
-        break;
-      case "nin":
-        sequelizeFilter[Op.notIn] = filter.nin;
-        break;
-    }
-  });
-
-  return sequelizeFilter;
-}
+export const buildOrder = (query: IQueryOptions, rules: IQueryRules): FindOptions["order"] => {
+  if (!query.orderBy) return [["created_at", "DESC"], ["id", "DESC"]];
+  assertColumn(rules.columns, query.orderBy, "query.orderBy");
+  return [[query.orderBy, query.order === "dsc" ? "DESC" : "ASC"], ["id", "ASC"]];
+};

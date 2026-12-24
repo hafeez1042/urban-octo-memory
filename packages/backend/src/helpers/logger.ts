@@ -1,17 +1,21 @@
 import * as winston from "winston";
+import { requestContext } from "../context/requestContext";
 
-const transports: winston.transport[] = [];
+const SENSITIVE_KEY = /authorization|password|secret|token|cookie|api_?key/i;
 
-transports.push(
-  new winston.transports.Console({
-    level: "info",
-    format: winston.format.combine(
-      winston.format.colorize(),
-      winston.format.simple()
-    ),
-  })
-);
+const addContext = winston.format((info) => {
+  info.requestId ??= requestContext.requestId();
+  info.actorId ??= requestContext.actorId() ?? undefined;
+  for (const key of Object.keys(info)) {
+    if (SENSITIVE_KEY.test(key)) info[key] = "[redacted]";
+    else if (info[key] instanceof Error) info[key] = info[key].stack;
+  }
+  return info;
+});
 
+/** JSON lines: values are escaped, so user input cannot forge a log entry. */
 export const logger = winston.createLogger({
-  transports,
+  level: "info",
+  format: winston.format.combine(addContext(), winston.format.timestamp(), winston.format.json()),
+  transports: [new winston.transports.Console()],
 });

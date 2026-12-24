@@ -1,43 +1,29 @@
-import { ApiErrorCodeEnum, ERROR_HTTP_STATUS, ERROR_MESSAGE } from "@repo/types/lib/errors";
+import { type ApiErrorCodeEnum, ERROR_HTTP_STATUS, ERROR_MESSAGE } from "@repo/types/lib/errors";
 
-/** Typed API error with a shared code, status, and default message. */
+export interface IAppErrorOptions {
+  details?: string[];
+  validationErrors?: Record<string, string[]>;
+}
+
 export class AppError extends Error {
-  /**
-   * Structural marker checked by `isAppError()` instead of `instanceof`. Workspace packages here
-   * are pnpm symlinks; the bundler that loads `services/core`'s tests does not guarantee a single
-   * module instance of `@repo/backend` across every import path into it (a direct import and a
-   * transitive `require()` from another compiled file in the same package can end up as two
-   * distinct class objects with identical source). `instanceof` breaks across that boundary;
-   * this flag does not.
-   */
+  /** Checked instead of `instanceof`, which breaks if a test runner loads this package twice. */
   public readonly isAppError = true as const;
-  public readonly code: ApiErrorCodeEnum;
   public readonly statusCode: number;
   public readonly details: string[];
+  public readonly validationErrors?: Record<string, string[]>;
 
-  constructor(code: ApiErrorCodeEnum, details: string[] = [], message: string = ERROR_MESSAGE[code]) {
+  constructor(
+    public readonly code: ApiErrorCodeEnum,
+    message: string = ERROR_MESSAGE[code],
+    options: IAppErrorOptions = {},
+  ) {
     super(message);
-    this.code = code;
+    this.name = new.target.name;
     this.statusCode = ERROR_HTTP_STATUS[code];
-    this.details = details;
-    Object.setPrototypeOf(this, AppError.prototype);
-  }
-
-  /** Compatibility shape for code that expects serialized errors. */
-  serializeErrors(): { message: string; field?: string }[] {
-    return this.details.length > 0
-      ? this.details.map((detail) => ({ message: detail }))
-      : [{ message: this.message }];
+    this.details = options.details ?? [];
+    this.validationErrors = options.validationErrors;
   }
 }
 
-/** Structural check — see the `isAppError` field comment on `AppError` for why. */
-export function isAppError(err: unknown): err is AppError {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    (err as { isAppError?: unknown }).isAppError === true &&
-    typeof (err as { code?: unknown }).code === "string" &&
-    typeof (err as { statusCode?: unknown }).statusCode === "number"
-  );
-}
+export const isAppError = (error: unknown): error is AppError =>
+  typeof error === "object" && error !== null && (error as AppError).isAppError === true;

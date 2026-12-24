@@ -1,10 +1,5 @@
 {
-  "extends": "../../packages/backend/tsconfig.json",
-  "compilerOptions": {
-    "outDir": "./dist",
-    "rootDir": "./src",
-    "baseUrl": "."
-  },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "extends": "@repo/typescript-config/nodejs.json",
+  "compilerOptions": { "noEmit": true, "declaration": false, "declarationMap": false },
+  "include": ["src", "tests", "vitest.config.mts"]
 }

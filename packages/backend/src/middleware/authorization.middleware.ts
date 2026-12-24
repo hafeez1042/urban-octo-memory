@@ -1,34 +1,24 @@
-import { Request, Response, NextFunction, RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
+import type { PermissionEnum } from "@repo/types/lib/schema/user";
+import { requestContext } from "../context/requestContext";
+import { ForbiddenError } from "../errors/ForbiddenError";
 import { NotAuthorizedError } from "../errors/NotAuthorizedError";
+import { logger } from "../helpers/logger";
 
-export const authorizationMiddleware = (
-  permissionsHandler:
-    | string[]
-    | ((req: Request<unknown, unknown, unknown, unknown>) => Promise<boolean>),
-): RequestHandler<unknown, unknown, unknown, unknown> => {
-  return async (req, res: Response, next: NextFunction) => {
-    // if (!req.currentUser) {
-    //   throw new NotAuthorizedError();
-    // }
+type IRequirement = [PermissionEnum, ...PermissionEnum[]] | ((req: Request) => boolean | Promise<boolean>);
 
-    if (typeof permissionsHandler === "function") {
-      const permissionResponse = await permissionsHandler(req);
-      if (permissionResponse) {
-        return next();
-      }
-      throw new NotAuthorizedError();
+/** Requires every listed permission, or a predicate that returns true. Denies by default. */
+export const authorizationMiddleware = (requirement: IRequirement): RequestHandler =>
+  async (req, _res, next) => {
+    if (!requestContext.actor()) throw new NotAuthorizedError();
+
+    const allowed =
+      typeof requirement === "function"
+        ? await requirement(req)
+        : requirement.length > 0 && requirement.every(requestContext.can);
+    if (allowed !== true) {
+      logger.warn("Access denied", { method: req.method, path: req.path });
+      throw new ForbiddenError();
     }
-
-    // const { permissions } = req.currentUser;
-
-    // if (
-    //   !permissions ||
-    //   !permissionsHandler.every(
-    //     (permission) => permissions?.includes(permission)
-    //   )
-    // ) {
-    //   throw new NotAuthorizedError();
-    // }
     next();
   };
-};

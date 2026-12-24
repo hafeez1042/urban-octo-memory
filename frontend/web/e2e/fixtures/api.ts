@@ -1,0 +1,73 @@
+import type { Page, Route } from "@playwright/test";
+import type { IAPIV1Response } from "@repo/types/lib/api";
+import { ROLE_PERMISSIONS, UserRoleEnum } from "@repo/types/lib/schema/user";
+
+const API = "**/api/v1";
+
+const reply = (route: Route, status: number, body: Partial<IAPIV1Response>) =>
+  route.fulfill({ status, json: { version: "v1", success: status < 400, requestId: "e2e", ...body } });
+
+export const makeTask = (id: number, change: object = {}) => ({
+  id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+  title: `Task ${id}`,
+  description: "",
+  completed: false,
+  created_at: "2026-01-05T09:00:00.000Z",
+  updated_at: "2026-01-05T09:00:00.000Z",
+  ...change,
+});
+
+type ITask = ReturnType<typeof makeTask>;
+
+/** Signs in as `role` without driving the sign-in page. */
+export const signIn = async (page: Page, role: UserRoleEnum = UserRoleEnum.MEMBER) => {
+  await page.addInitScript(() => sessionStorage.setItem("dev-token", "e2e"));
+  await page.route(`${API}/me`, (route) =>
+    reply(route, 200, {
+      data: { id: "me", name: "E2E", email: "e2e@example.com", role, permissions: ROLE_PERMISSIONS[role] },
+    }),
+  );
+};
+
+/** A small in-memory tasks API speaking the real envelope. */
+export const mockTasks = async (page: Page, initial: ITask[]) => {
+  let tasks = [...initial];
+  await page.route(new RegExp("/api/v1/example-tasks(\\?|$)"), (route) => {
+    if (route.request().method() === "POST") {
+      const task = makeTask(tasks.length + 100, route.request().postDataJSON());
+      tasks = [task, ...tasks];
+      return reply(route, 201, { data: task });
+    }
+    const query = JSON.parse(new URL(route.request().url()).searchParams.get("query") ?? "{}");
+    const { q = "", skip = 0, limit } = query as { q?: string; skip?: number; limit: number };
+    const found = tasks.filter((task) => task.title.toLowerCase().includes(q.toLowerCase()));
+    return reply(route, 200, { data: found.slice(skip, skip + limit), meta: { total: found.length, limit, skip } });
+  });
+  await page.route(`${API}/example-tasks/*`, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const method = route.request().method();
+    if (method === "DELETE") tasks = tasks.filter((task) => task.id !== id);
+    if (method === "PATCH") {
+      const change = route.request().postDataJSON() as Partial<ITask>;
+      tasks = tasks.map((task) => (task.id === id ? { ...task, ...change } : task));
+    }
+    return reply(route, 200, { data: tasks.find((task) => task.id === id) });
+  });
+};
+
+export const mockFailure = (page: Page, path: string, status: number, body: Partial<IAPIV1Response>) =>
+  page.route(`${API}${path}`, (route) => reply(route, status, body));
+
+export const mockActivity = (page: Page, total: number, pageSize: number) =>
+  page.route(`${API}/audit-logs*`, (route) => {
+    const query = JSON.parse(new URL(route.request().url()).searchParams.get("query") ?? "{}");
+    const start = Number((query as { cursor?: string }).cursor ?? 0);
+    const end = Math.min(start + pageSize, total);
+    const data = Array.from({ length: end - start }, (_, index) => ({
+      id: String(start + index),
+      event: "example_task.created",
+      actor_name: `Person ${start + index + 1}`,
+      created_at: "2026-01-05T09:00:00.000Z",
+    }));
+    return reply(route, 200, { data, meta: { nextCursor: end < total ? String(end) : null } });
+  });

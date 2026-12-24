@@ -57,3 +57,6 @@ openapi.json
 .pm/logs/
 .pm/autobuild.lock
 autobuild.profiles.json
+lib
+test-results
+*.tsbuildinfo

@@ -5,27 +5,29 @@
   "main": "dist/server.js",
   "scripts": {
     "start": "node dist/server.js",
-    "dev": "nodemon --watch src --ext ts --exec ts-node src/server.ts",
-    "build": "tsc",
-    "check-types": "tsc --noEmit",
+    "dev": "node --watch --require ts-node/register/transpile-only src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "check-types": "tsc",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "db:migrate": "sequelize-cli db:migrate",
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "db:migrate:status": "sequelize-cli db:migrate:status",
-    "migration:make": "sequelize-cli migration:generate --name"
+    "migration:create": "sequelize-cli migration:generate --name"
   },
   "dependencies": {
     "@repo/backend": "workspace:*",
     "@repo/types": "workspace:*",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
-    "express": "^5.1.0",
+    "express": "^5.3.0",
     "helmet": "^8.1.0",
     "pg": "^8.16.3",
     "pg-hstore": "^2.3.4",
-    "sequelize": "^6.37.7"
+    "sequelize": "^6.37.8",
+    "express-rate-limit": "^8.7.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
@@ -35,11 +37,14 @@
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^4.1.11",
     "eslint": "^9.39.1",
-    "nodemon": "^3.1.11",
     "sequelize-cli": "^6.6.3",
     "supertest": "^7.2.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "@repo/typescript-config": "workspace:*",
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
+    "jose": "^6.3.1"
   }
 }

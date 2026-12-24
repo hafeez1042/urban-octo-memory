@@ -1,46 +1,22 @@
-import { config as reactInternalConfig } from "@repo/eslint-config/react-internal";
+import { reactConfig } from "@repo/eslint-config/react";
+
+const restrict = (files, patterns, ignores = []) => ({
+  files,
+  ignores,
+  rules: { "no-restricted-imports": ["error", { patterns }] },
+});
+const reactQuery = { group: ["@tanstack/*"], message: "Use hooks/useQuery and hooks/useMutation." };
 
 export default [
-  ...reactInternalConfig,
-  {
-    ignores: ["dist/**", "coverage/**"],
-  },
-  {
-    files: ["src/components/**/*.{ts,tsx}", "src/features/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "axios",
-              message: "Components and features must use a query or mutation hook.",
-            },
-          ],
-          patterns: [
-            {
-              group: ["**/services/**"],
-              message: "Components and features must use a query or mutation hook.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/queries/**/*.{ts,tsx}", "src/mutations/**/*.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "axios",
-              message: "Query and mutation hooks must call a service module.",
-            },
-          ],
-        },
-      ],
-    },
-  },
+  ...reactConfig,
+  restrict(["src/**/*.{ts,tsx}"], [reactQuery], ["src/hooks/**", "src/App.tsx"]),
+  restrict(
+    ["src/features/**/*.{ts,tsx}"],
+    [
+      reactQuery,
+      { group: ["**/services/**", "**/lib/http"], message: "Use a query or mutation hook." },
+      { group: ["@/features/**"], message: "Features do not import each other." },
+    ],
+  ),
+  { files: ["src/lib/http.ts"], rules: { "no-restricted-globals": "off" } },
 ];

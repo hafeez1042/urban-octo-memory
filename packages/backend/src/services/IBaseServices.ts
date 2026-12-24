@@ -1,14 +1,16 @@
-import { IQueryStringParams } from "@repo/types/lib/types";
+import type { IApiMeta } from "@repo/types/lib/api";
+import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
 
-/** `I` defaults to `number` for the same backward-compatibility reason as `IBaseRepository` (P0-06). */
-export interface IBaseServices<T, I = number> {
-  getAll(query: IQueryStringParams): Promise<T[]>;
+export interface IPage<T> {
+  items: T[];
+  meta: IApiMeta;
+}
 
-  create(data: T): Promise<T>;
-
-  getById(id: I): Promise<T>;
-
-  update(id: I, data: Partial<T>): Promise<T>;
-
-  delete(id: I): Promise<void>;
+export interface IBaseServices<T> {
+  getPage(query: IQueryStringParams): Promise<IPage<T>>;
+  getAll(query: IQueryOptions): Promise<T[]>;
+  getById(id: string): Promise<T>;
+  create(data: Partial<T>): Promise<T>;
+  update(id: string, data: Partial<T>): Promise<T>;
+  delete(id: string): Promise<void>;
 }

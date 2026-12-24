@@ -1,19 +1,28 @@
 export interface IBaseAttributes<I = string> {
-  id?: I;
-  created_at?: Date;
-  updated_at?: Date;
+  id: I;
+  created_at: Date;
+  updated_at: Date;
+  created_by: string | null;
+  updated_by: string | null;
 }
 
 export interface ISoftDeleteAttributes {
-  deleted_at?: Date;
+  deleted_at: Date | null;
+  deleted_by: string | null;
 }
 
-export interface IVersionAttributes extends ISoftDeleteAttributes {
-  source_item_id?: string;
-  version?: number;
-  is_active?: boolean;
-}
+/** Stamped by the server; never accepted from a client. */
+export const SYSTEM_FIELDS = [
+  "id",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+  "created_by",
+  "updated_by",
+  "deleted_by",
+] as const;
 
-export interface IVersionedBaseAttributes<I = string>
-  extends IBaseAttributes<I>,
-    IVersionAttributes {}
+/** An entity as it arrives over HTTP: dates are ISO strings. */
+export type ISerialized<T> = {
+  [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K];
+};

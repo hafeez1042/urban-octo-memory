@@ -1,51 +1,26 @@
-import { ErrorRequestHandler } from "express";
-import { v4 as uuidv4 } from "uuid";
-import { ApiErrorCodeEnum, ERROR_MESSAGE } from "@repo/types/lib/errors";
-import { IAPIV1Response } from "@repo/types/lib/api";
-import { isAppError } from "../errors/AppError";
+import type { ErrorRequestHandler } from "express";
+import { ApiErrorCodeEnum, ERROR_HTTP_STATUS } from "@repo/types/lib/errors";
+import type { IAPIV1Response } from "@repo/types/lib/api";
+import { requestContext } from "../context/requestContext";
+import { AppError } from "../errors/AppError";
+import { translateError } from "../errors/translateError";
 import { logger } from "../helpers/logger";
 
-/** Maps known application errors and unexpected failures to a consistent API envelope. */
-export const errorHandler: ErrorRequestHandler<unknown, IAPIV1Response<never>> = (
-  err,
-  req,
-  res,
-  next,
-) => {
-  if (res.headersSent) {
-    next(err);
-    return;
+export const errorHandler: ErrorRequestHandler<unknown, IAPIV1Response<never>> = (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+
+  const error = translateError(err) ?? new AppError(ApiErrorCodeEnum.INTERNAL_ERROR);
+  if (error.statusCode >= ERROR_HTTP_STATUS[ApiErrorCodeEnum.INTERNAL_ERROR]) {
+    logger.error("Request failed", { method: req.method, path: req.path, error: err });
   }
 
-  const correlationId = uuidv4();
-
-  if (isAppError(err)) {
-    if (err.code === ApiErrorCodeEnum.RATE_LIMITED && !res.getHeader("Retry-After")) {
-      res.setHeader("Retry-After", "1");
-    }
-    res.status(err.statusCode).json({
-      version: "v1",
-      success: false,
-      code: err.code,
-      message: err.message,
-      errors: err.details.length > 0 ? err.details : undefined,
-      correlation_id: correlationId,
-    });
-    return;
-  }
-
-  logger.error("Unhandled error", {
-    correlation_id: correlationId,
-    method: req.method,
-    path: req.path,
-    stack: err instanceof Error ? err.stack : undefined,
-  });
-
-  res.status(500).json({
+  res.status(error.statusCode).json({
     version: "v1",
     success: false,
-    code: ApiErrorCodeEnum.INTERNAL_ERROR,
-    message: ERROR_MESSAGE[ApiErrorCodeEnum.INTERNAL_ERROR],
-    correlation_id: correlationId,
+    code: error.code,
+    message: error.message,
+    errors: error.details.length > 0 ? error.details : [error.message],
+    validationErrors: error.validationErrors,
+    requestId: requestContext.requestId(),
   });
 };
