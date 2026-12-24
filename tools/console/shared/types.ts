@@ -89,6 +89,8 @@ export interface IChat extends IChatSummary {
 export interface ISettings {
   /** Name of the project's folder. */
   project: string;
+  /** Where it is, which tells the consoles of several projects apart. */
+  folder: string;
   /** The branch checked out in it; empty when there is none. */
   branch: string;
   parallel: number;

@@ -1,30 +1,46 @@
 #!/usr/bin/env node
 // Copies the reference entity (ExampleTask) under a new name, so generated code always matches the
 // real patterns: API, web screens and tests. Usage: pnpm scaffold <EntityName> [--cursor]
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { parseArgs } from "node:util";
+import { format, resolveConfig } from "prettier";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const args = process.argv.slice(2);
-const isCursor = args.includes("--cursor");
-const [input = ""] = args.filter((arg) => !arg.startsWith("--"));
 
 const fail = (message) => {
   console.error(message);
   process.exit(1);
 };
 
+const readArguments = () => {
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: { cursor: { type: "boolean" } },
+    });
+    if (positionals.length === 1 && /^[a-z][\w\s-]*$/i.test(positionals[0]))
+      return [positionals[0], values.cursor];
+  } catch {
+    // An unknown option.
+  }
+  return fail("Usage: pnpm scaffold <EntityName> [--cursor]");
+};
+const [input, isCursor] = readArguments();
 const words = input
   .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
   .toLowerCase()
   .split(/[^a-z0-9]+/)
   .filter(Boolean);
-if (words.length === 0 || !/^[a-z]/.test(words[0])) fail("Usage: pnpm scaffold <EntityName> [--cursor]");
 
-const IRREGULAR = { person: "people", child: "children" };
+const IRREGULAR = { person: "people", child: "children", quiz: "quizzes", shelf: "shelves" };
+const UNCOUNTABLE = /^(data|equipment|feedback|information|media|metadata|money|news|series|software|staff)$/;
 const pluralize = (word) => {
+  if (UNCOUNTABLE.test(word)) fail(`"${word}" has no plural. Use a name such as "${word} item".`);
   if (IRREGULAR[word]) return IRREGULAR[word];
   if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
+  if (word.endsWith("sis")) return `${word.slice(0, -2)}es`;
   return /(s|x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`;
 };
 const capitalize = (word) => word[0].toUpperCase() + word.slice(1);
@@ -43,61 +59,102 @@ const namesOf = (parts) => {
 };
 const one = namesOf(words);
 const many = namesOf([...words.slice(0, -1), pluralize(words.at(-1))]);
-const RESERVED = ["user", "audit_log", "session", "health", "example_task"];
-if (RESERVED.includes(one.snake)) fail(`${one.pascal} already exists.`);
+const EXISTING = ["user", "audit_log", "session", "health", "example_task"];
+if (EXISTING.includes(one.snake)) fail(`${one.pascal} already exists.`);
+/** The generated code already uses these words for something else. */
+const TAKEN = ["model", "response", "row"];
+if (TAKEN.includes(one.snake))
+  fail(`"${one.text}" has another meaning here. Use a name such as "${one.text} record".`);
+try {
+  // JavaScript itself knows best which words cannot name a variable: case, return, package.
+  new Function(`"use strict"; const ${one.camel} = 0;`);
+} catch {
+  fail(`"${one.camel}" is a reserved word in JavaScript. Use a name such as "${one.text} record".`);
+}
+
+/** Stand-ins while renaming, so a new name that itself contains "Task" is not renamed again. */
+const toStandIns = (count, names) =>
+  Object.fromEntries(Object.keys(names).map((form) => [form, `\u0001${count}.${form}\u0001`]));
+const ONE = toStandIns("one", one);
+const MANY = toStandIns("many", many);
+const fillIn = (text) =>
+  text.replaceAll(/\u0001(\w+)\.(\w+)\u0001/g, (_, count, form) => ({ one, many })[count][form]);
 
 /** Text a person reads: "New task" becomes "New order item", while the variable becomes `orderItem`. */
 const replaceProse = (prose) =>
   prose
-    .replaceAll(/\bTasks\b/g, many.title)
-    .replaceAll(/\bTask\b/g, one.title)
-    .replaceAll(/\btasks\b/g, many.text)
-    .replaceAll(/\btask\b/g, one.text);
+    .replaceAll(/\bTasks\b/g, MANY.title)
+    .replaceAll(/\bTask\b/g, ONE.title)
+    .replaceAll(/\btasks\b/g, MANY.text)
+    .replaceAll(/\btask\b/g, ONE.text);
 const isProse = (text) => /^[A-Z]|\s/.test(text);
 
 const rename = (source) =>
-  source
-    .replaceAll("ExampleTasks", many.pascal)
-    .replaceAll("ExampleTask", one.pascal)
-    .replaceAll("exampleTasks", many.camel)
-    .replaceAll("exampleTask", one.camel)
-    .replaceAll("example_tasks", many.snake)
-    .replaceAll("example_task", one.snake)
-    .replaceAll("example-tasks", many.kebab)
-    .replaceAll("example-task", one.kebab)
-    .replaceAll("example tasks", many.text)
-    .replaceAll("EXAMPLE_TASK", one.upper)
-    .replaceAll(/"[^"\n]*"|>[^<>{}=;]+</g, (text) => (isProse(text.slice(1, -1)) ? replaceProse(text) : text))
-    .replaceAll(/`Task \$/g, `\`${one.title} $`)
-    .replaceAll(/Actions for Task\b/g, `Actions for ${one.title}`)
-    .replaceAll("Tasks", many.pascal)
-    .replaceAll("Task", one.pascal)
-    .replaceAll(/\btasks/g, many.camel)
-    .replaceAll(/\btask/g, one.camel);
+  fillIn(
+    source
+      .replaceAll("ExampleTasks", MANY.pascal)
+      .replaceAll("ExampleTask", ONE.pascal)
+      .replaceAll("exampleTasks", MANY.camel)
+      .replaceAll("exampleTask", ONE.camel)
+      .replaceAll("example_tasks", MANY.snake)
+      .replaceAll("example_task", ONE.snake)
+      .replaceAll("example-tasks", MANY.kebab)
+      .replaceAll("example-task", ONE.kebab)
+      .replaceAll("example tasks", MANY.text)
+      .replaceAll("EXAMPLE_TASK", ONE.upper)
+      .replaceAll(/"[^"\n]*"|>[^<>{}=;]+</g, (text) =>
+        isProse(text.slice(1, -1)) ? replaceProse(text) : text,
+      )
+      .replaceAll(/`Task \$/g, `\`${ONE.title} $`)
+      .replaceAll(/Actions for Task\b/g, `Actions for ${ONE.title}`)
+      .replaceAll("Tasks", MANY.pascal)
+      .replaceAll("Task", ONE.pascal)
+      .replaceAll(/\btasks/g, MANY.camel)
+      .replaceAll(/\btask/g, ONE.camel),
+  );
 
 const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
+const git = (...args) =>
+  execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+
+/** A project deletes ExampleTask once it has its own entities. From then on, git still has the reference. */
+const readReference = (file) => {
+  if (existsSync(path.join(ROOT, file))) return read(file);
+  const deletedIn = git("log", "-1", "--format=%H", "--diff-filter=D", "--", file).trim();
+  return git("show", `${deletedIn ? `${deletedIn}^` : "HEAD"}:${file}`);
+};
+
+/** The reference may have changed since this script was written. Better to stop than to leave out a step. */
+const replaceOnce = (source, from, to) => {
+  const result = source.replace(from, to);
+  if (result === source) fail(`scripts/scaffold.mjs no longer fits ExampleTask, looking for: ${from}`);
+  return result;
+};
 
 /** Keyset pagination has no totals, sorting or pages, so the tests for those go. */
 const toCursor = {
   "services/core/src/repositories/exampleTask.repository.ts": (source) =>
-    source.replace("  constructor()", '  protected override readonly pagination = "cursor";\n\n  constructor()'),
+    replaceOnce(
+      source,
+      "  constructor()",
+      '  protected override readonly pagination = "cursor";\n\n  constructor()',
+    ),
   "services/core/tests/api/exampleTasks.test.ts": (source) =>
-    `${source.slice(0, source.indexOf('describe("offset pagination"')).trimEnd()}\n`,
+    replaceOnce(source, /\ndescribe\("offset pagination"[^]*$/, ""),
   "services/core/tests/security/exampleTasks.security.test.ts": (source) =>
-    source
-      .replace('    { orderBy: "created_by" },\n', "")
-      .replace("    expect(response.body.meta.total).toBe(0);\n", ""),
+    [/ *\{ orderBy: "created_by" \},\n/, / *expect\(response\.body\.meta\.total\)\.toBe\(0\);\n/].reduce(
+      (result, line) => replaceOnce(result, line, ""),
+      source,
+    ),
   "frontend/web/src/queries/useGetExampleTasks.ts": (source) =>
-    source
-      .replace("{ useQuery }", "{ useCursorQuery, useQuery }")
-      .replace(/(useGetExampleTasks = \(query: IQueryOptions\) =>\n) {2}useQuery\(.*\);/, (_, start) =>
-        [
-          `${start}  useCursorQuery({`,
-          '    key: ["example-tasks", "list", query],',
-          "    load: (cursor) => exampleTaskService.getPage({ ...query, cursor }),",
-          "  });",
-        ].join("\n"),
-      ),
+    replaceOnce(
+      replaceOnce(source, "{ useQuery }", "{ useCursorQuery, useQuery }"),
+      /(useGetExampleTasks = \(query: IQueryOptions\) =>\s+)useQuery\([^;]*\);/,
+      `$1useCursorQuery({
+        key: ["example-tasks", "list", query],
+        load: (cursor) => exampleTaskService.getPage({ ...query, cursor }),
+      });`,
+    ),
 };
 
 const timestamp = new Date().toISOString().replaceAll(/\D/g, "").slice(0, 14);
@@ -125,15 +182,14 @@ const SCREEN_FILES = [
 
 const outputs = [...SHARED_FILES, ...(isCursor ? [] : SCREEN_FILES)].map((file) => {
   const adjust = (isCursor && toCursor[file]) || ((source) => source);
-  return [rename(file), rename(adjust(read(file)))];
+  return [rename(file), rename(adjust(readReference(file)))];
 });
 outputs.push([
   `services/core/migrations/${timestamp}-create-${many.kebab}.cjs`,
-  rename(read("services/core/migrations/20260829000200-create-example-tasks.cjs")),
+  rename(readReference("services/core/migrations/20260829000200-create-example-tasks.cjs")),
 ]);
 
 const permission = (suffix) => `PermissionEnum.${one.upper}_${suffix}`;
-const canWrite = `can(${permission("WRITE")})`;
 /** [file, marker, lines]: new lines go above the marker. */
 const REGISTRATIONS = [
   ["packages/types/src/index.ts", "// scaffold:contracts", [`export * from "./contracts/${one.camel}";`]],
@@ -143,9 +199,17 @@ const REGISTRATIONS = [
     "// scaffold:permissions",
     ["READ", "WRITE", "ALL"].map((kind) => `${one.upper}_${kind} = "${one.snake}.${kind.toLowerCase()}",`),
   ],
-  ["packages/types/src/schema/user.ts", "// scaffold:member", [`${permission("READ")},`, `${permission("WRITE")},`]],
+  [
+    "packages/types/src/schema/user.ts",
+    "// scaffold:member",
+    [`${permission("READ")},`, `${permission("WRITE")},`],
+  ],
   ["packages/types/src/schema/user.ts", "// scaffold:viewer", [`${permission("READ")},`]],
-  ["services/core/src/routes/index.ts", "// scaffold:routes", [`routes.use("/${many.kebab}", ${one.camel}Routes);`]],
+  [
+    "services/core/src/routes/index.ts",
+    "// scaffold:routes",
+    [`routes.use("/${many.kebab}", ${one.camel}Routes);`],
+  ],
   [
     "services/core/src/routes/index.ts",
     "\nexport const routes",
@@ -168,11 +232,11 @@ const SCREEN_REGISTRATIONS = [
   ],
   [
     "frontend/web/src/routes/AppRoutes.tsx",
-    "{/* scaffold:pages */}",
+    "// scaffold:pages",
     [
-      `{can(${permission("READ")}) && <Route path="/${many.kebab}" element={<${many.pascal}Page />} />}`,
-      `{${canWrite} && <Route path="/${many.kebab}/new" element={<${one.pascal}FormPage />} />}`,
-      `{${canWrite} && <Route path="/${many.kebab}/:id/edit" element={<${one.pascal}FormPage />} />}`,
+      `{ path: "/${many.kebab}", element: <${many.pascal}Page />, permission: ${permission("READ")} },`,
+      `{ path: "/${many.kebab}/new", element: <${one.pascal}FormPage />, permission: ${permission("WRITE")} },`,
+      `{ path: "/${many.kebab}/:id/edit", element: <${one.pascal}FormPage />, permission: ${permission("WRITE")} },`,
     ],
   ],
   [
@@ -199,12 +263,19 @@ const insertAbove = (source, marker, lines) => {
 };
 
 // Everything is prepared before anything is written, so a problem leaves no half-made entity.
-for (const [file] of outputs) if (existsSync(path.join(ROOT, file))) fail(`${file} already exists. Nothing was written.`);
+for (const [file] of outputs)
+  if (existsSync(path.join(ROOT, file))) fail(`${file} already exists. Nothing was written.`);
 const changed = new Map();
 for (const [file, marker, lines] of [...REGISTRATIONS, ...(isCursor ? [] : SCREEN_REGISTRATIONS)]) {
   changed.set(file, insertAbove(changed.get(file) ?? read(file), marker, lines));
 }
-for (const [file, source] of [...outputs, ...changed]) {
+// A longer or shorter name moves the line breaks.
+const config = await resolveConfig(import.meta.filename);
+const formatted = [...outputs, ...changed].map(async ([file, source]) => [
+  file,
+  await format(source, { ...config, filepath: file }),
+]);
+for (const [file, source] of await Promise.all(formatted)) {
   mkdirSync(path.dirname(path.join(ROOT, file)), { recursive: true });
   writeFileSync(path.join(ROOT, file), source);
   console.log(`${changed.has(file) ? "updated" : "created"} ${file}`);

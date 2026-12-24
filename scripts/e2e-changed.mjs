@@ -10,7 +10,8 @@ const WEB = "frontend/web/";
 const WEB_FILES = /^(frontend\/web\/(?!.*\.md$)|packages\/(ui|types)\/|pnpm-lock\.yaml$)/;
 const CONSOLE_FILES = /^(tools\/console\/(?!.*\.md$)|packages\/ui\/)/;
 
-const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
+const git = (...args) =>
+  execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
 const changed = [
   ...new Set([...git("diff", "--name-only", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")]),
 ];
@@ -32,11 +33,13 @@ const run = (folder, ...args) => {
   if (status !== 0) process.exit(status ?? 1);
 };
 
-const selected = [...new Set(changed.filter((file) => WEB_FILES.test(file)).flatMap(specsFor))].filter((spec) =>
-  existsSync(path.join(ROOT, WEB, "e2e", spec)),
+const selected = [...new Set(changed.filter((file) => WEB_FILES.test(file)).flatMap(specsFor))].filter(
+  (spec) => existsSync(path.join(ROOT, WEB, "e2e", spec)),
 );
 const isConsoleChanged = changed.some((file) => CONSOLE_FILES.test(file));
-console.log(`e2e-changed: ${[...selected, isConsoleChanged && "console"].filter(Boolean).join(", ") || "nothing to run"}`);
+console.log(
+  `e2e-changed: ${[...selected, isConsoleChanged && "console"].filter(Boolean).join(", ") || "nothing to run"}`,
+);
 
 if (selected.length > 0) run(WEB, "exec", "playwright", "test", ...selected.map((spec) => `e2e/${spec}`));
 if (isConsoleChanged) run("tools/console", "test:e2e");

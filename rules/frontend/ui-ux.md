@@ -13,7 +13,7 @@ The person should know what to do without reading. When unsure, leave it out.
 | change preferences | **Settings** | titled sections on one page, one save per section |
 
 These are in `packages/ui/src/patterns`; `ExampleTask` shows list and form. Do not invent another layout.
-Fields fit on one screen → form page, not a wizard. One or two fields → a dialog is fine.
+Fields fit on one screen → form page, not a wizard. One or two fields → `FormDialog` is fine.
 
 ## Navigation
 

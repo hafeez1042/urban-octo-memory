@@ -9,7 +9,9 @@ A change is done when its tests exist and everything passes:
 | Security, **mandatory** per route | `services/core/tests/security/<plural>.security.test.ts` | the same |
 | Web flows | `frontend/web/e2e/<feature>.spec.ts` | built app, API mocked with real envelopes |
 | Every page: accessibility, overflow, dark mode | `frontend/web/e2e/layout.spec.ts` | the same |
-| UI kit, console | `packages/ui/tests`, `tools/console/tests` | vitest |
+| UI kit | `packages/ui/tests` | vitest, jsdom |
+| Scaffold, autobuild | `scripts/tests` | throwaway copies of the repository |
+| Console | `tools/console/tests`, `tools/console/e2e` | the real server, with a fake Claude and Azure DevOps |
 
 No Docker or database needed. For a real server set `TEST_DATABASE_URL` (`pnpm test:db:up` starts one).
 

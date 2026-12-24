@@ -70,11 +70,13 @@ async function resolveInputs(given) {
   if (missing.length && process.stdin.isTTY) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     const labels = { plan: "Implementation plan", schema: "DB schema", ui: "UI reference HTML" };
-    for (const k of missing) inputs[k] = (await rl.question(`${labels[k]} path: `)).trim().replace(/^"|"$/g, "");
+    for (const k of missing)
+      inputs[k] = (await rl.question(`${labels[k]} path: `)).trim().replace(/^"|"$/g, "");
     rl.close();
   }
   const stillMissing = ["plan", "schema", "ui"].filter((k) => !inputs[k]);
-  if (stillMissing.length) throw new Error(`Missing inputs: ${stillMissing.join(", ")}. Pass --plan --schema --ui.`);
+  if (stillMissing.length)
+    throw new Error(`Missing inputs: ${stillMissing.join(", ")}. Pass --plan --schema --ui.`);
   for (const [k, p] of Object.entries(inputs)) {
     if (!fs.existsSync(path.resolve(ROOT, p))) throw new Error(`${k} file not found: ${p}`);
   }
@@ -115,7 +117,10 @@ function loadProfiles() {
 const readLimits = () => readJson(PROFILE_LIMITS) ?? {};
 
 function markLimited(profile, resetAt) {
-  fs.writeFileSync(PROFILE_LIMITS, JSON.stringify({ ...readLimits(), [profile]: resetAt.toISOString() }, null, 2));
+  fs.writeFileSync(
+    PROFILE_LIMITS,
+    JSON.stringify({ ...readLimits(), [profile]: resetAt.toISOString() }, null, 2),
+  );
 }
 
 // Stays on the current profile while it is free, otherwise the first free one in file order.
@@ -167,7 +172,8 @@ function detectLimit(text) {
   const clock = text.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
   if (clock && /limit/i.test(text))
     return { kind: "account", resetAt: nextClockTime(Number(clock[1]), Number(clock[2] ?? 0), clock[3]) };
-  if (/overloaded|529/i.test(text)) return { kind: "overloaded", resetAt: new Date(Date.now() + OVERLOADED_SLEEP_MS) };
+  if (/overloaded|529/i.test(text))
+    return { kind: "overloaded", resetAt: new Date(Date.now() + OVERLOADED_SLEEP_MS) };
   if (/usage limit|hit your limit|rate.?limit|429|quota/i.test(text))
     return { kind: "account", resetAt: new Date(Date.now() + DEFAULT_LIMIT_SLEEP_MS) };
   return null;
@@ -192,11 +198,23 @@ function runSession(runNo, inputs, profile) {
     `Inputs: --plan "${inputs.plan}" --schema "${inputs.schema}" --ui "${inputs.ui}".`;
   const logFile = path.join(LOGS, `run-${String(runNo).padStart(3, "0")}-${Date.now()}.jsonl`);
   const out = fs.createWriteStream(logFile);
-  const args = ["-p", "--agent", "build", "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose"];
+  const args = [
+    "-p",
+    "--agent",
+    "build",
+    "--dangerously-skip-permissions",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+  ];
 
   return new Promise((resolve) => {
     // Prompt goes via stdin so no argument needs shell quoting on Windows.
-    const child = spawn("claude", args, { cwd: ROOT, shell: process.platform === "win32", env: profileEnv(profile) });
+    const child = spawn("claude", args, {
+      cwd: ROOT,
+      shell: process.platform === "win32",
+      env: profileEnv(profile),
+    });
     let buffer = "";
     let stderr = "";
     let result = null;
@@ -215,7 +233,10 @@ function runSession(runNo, inputs, profile) {
           printEvent(evt);
           if (evt.type === "result") result = evt;
           if (evt.type === "assistant") {
-            const t = (evt.message?.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+            const t = (evt.message?.content ?? [])
+              .filter((c) => c.type === "text")
+              .map((c) => c.text)
+              .join("\n");
             if (t.trim()) lastText = t;
           }
         } catch {
@@ -234,7 +255,9 @@ function runSession(runNo, inputs, profile) {
     child.on("close", (code) => {
       out.end();
       const failed = code !== 0 || !result || result.is_error;
-      const errorText = [stderr, result?.result ?? "", result?.subtype ?? "", failed ? lastText : ""].join("\n");
+      const errorText = [stderr, result?.result ?? "", result?.subtype ?? "", failed ? lastText : ""].join(
+        "\n",
+      );
       const marker = (result?.result ?? lastText).match(/AUTOBUILD_(CONTINUE|BLOCKED|COMPLETE)/)?.[1] ?? null;
       resolve({ code, failed, errorText, marker });
     });
@@ -297,7 +320,8 @@ async function main() {
         continue;
       }
       failures = progressed ? 1 : failures + 1;
-      if (failures >= MAX_FAILURES) throw new Error(`${failures} failed sessions in a row without progress. See .pm/logs/.`);
+      if (failures >= MAX_FAILURES)
+        throw new Error(`${failures} failed sessions in a row without progress. See .pm/logs/.`);
       const backoff = Math.min(60_000 * 2 ** (failures - 1), 15 * 60_000);
       log(`session failed (${failures}/${MAX_FAILURES}) — retrying in ${Math.round(backoff / 1000)}s`);
       await sleep(backoff);
@@ -306,7 +330,8 @@ async function main() {
 
     failures = 0;
     stalls = progressed ? 0 : stalls + 1;
-    if (stalls >= MAX_STALLS) throw new Error(`${stalls} sessions ended without progress. Check .pm/STATUS.md and .pm/logs/.`);
+    if (stalls >= MAX_STALLS)
+      throw new Error(`${stalls} sessions ended without progress. Check .pm/STATUS.md and .pm/logs/.`);
     if (args.once) return log("--once: stopping after one session");
   }
 }

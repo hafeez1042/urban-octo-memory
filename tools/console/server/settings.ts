@@ -57,6 +57,7 @@ export const getPublicSettings = async (): Promise<ISettings> => {
     ...rest,
     azure: { ...connection, hasToken: token !== "" },
     project: path.basename(ROOT),
+    folder: ROOT,
     branch: await currentBranch().catch(() => ""),
   };
 };

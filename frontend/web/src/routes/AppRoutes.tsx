@@ -8,10 +8,28 @@ import { ExampleTaskFormPage } from "@/features/example-tasks/ExampleTaskFormPag
 import { ExampleTasksPage } from "@/features/example-tasks/ExampleTasksPage";
 import { useAuth } from "@/providers/AuthProvider";
 
+/** The top bar. The first one a person may open is their start page. */
 const NAVIGATION = [
   { to: "/example-tasks", label: "Tasks", permission: PermissionEnum.EXAMPLE_TASK_READ },
   { to: "/activity", label: "Activity", permission: PermissionEnum.AUDIT_LOG_READ },
   // scaffold:navigation
+];
+
+/** A page the person may not open is not routed, so its address reads as "not found". */
+const PAGES = [
+  { path: "/example-tasks", element: <ExampleTasksPage />, permission: PermissionEnum.EXAMPLE_TASK_READ },
+  {
+    path: "/example-tasks/new",
+    element: <ExampleTaskFormPage />,
+    permission: PermissionEnum.EXAMPLE_TASK_WRITE,
+  },
+  {
+    path: "/example-tasks/:id/edit",
+    element: <ExampleTaskFormPage />,
+    permission: PermissionEnum.EXAMPLE_TASK_WRITE,
+  },
+  { path: "/activity", element: <ActivityPage />, permission: PermissionEnum.AUDIT_LOG_READ },
+  // scaffold:pages
 ];
 
 const NotFound = () => (
@@ -25,14 +43,14 @@ const NotFound = () => (
   />
 );
 
-/** A page the person may not open is not routed, so its address reads as "not found". */
 export const AppRoutes = () => {
   const { can, signOut } = useAuth();
-  const canWriteTasks = can(PermissionEnum.EXAMPLE_TASK_WRITE);
+  const navigation = NAVIGATION.filter((item) => can(item.permission));
+  const [start] = navigation;
   return (
     <AppShell
       name="Application"
-      navigation={NAVIGATION.filter((item) => can(item.permission))}
+      navigation={navigation}
       account={
         <Button variant="ghost" size="sm" onClick={() => void signOut()}>
           Sign out
@@ -40,12 +58,10 @@ export const AppRoutes = () => {
       }
     >
       <Routes>
-        <Route index element={<Navigate to="/example-tasks" replace />} />
-        <Route path="/example-tasks" element={<ExampleTasksPage />} />
-        {canWriteTasks && <Route path="/example-tasks/new" element={<ExampleTaskFormPage />} />}
-        {canWriteTasks && <Route path="/example-tasks/:id/edit" element={<ExampleTaskFormPage />} />}
-        {can(PermissionEnum.AUDIT_LOG_READ) && <Route path="/activity" element={<ActivityPage />} />}
-        {/* scaffold:pages */}
+        {start && <Route index element={<Navigate to={start.to} replace />} />}
+        {PAGES.filter((page) => can(page.permission)).map(({ path, element }) => (
+          <Route key={path} path={path} element={element} />
+        ))}
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AppShell>

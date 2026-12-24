@@ -30,18 +30,20 @@ No database or Docker needed.
 ## Console
 
 ```sh
-pnpm console                      # http://localhost:4400
+pnpm console                      # http://localhost:4400, or the next free port
 ```
 
 Runs on this computer only and uses your own `claude` command.
 
 - **Tasks:** describe the work. Each task gets its own folder and branch, runs through Build → Review → Test → Fix, and
   several run at once. Tasks that need an answer are on top. Finished work is committed to the task's branch.
-- **Chats:** every Claude chat of this project; read, continue or start one.
+  When Claude's usage limit is reached, tasks wait and go on by themselves.
+- **Chats:** every Claude chat of this project; read, continue or start one. They work in this folder, on the branch
+  you have checked out.
 - **Settings:** Azure DevOps, MCP servers, how many tasks run at once, and the test commands.
 
 Azure DevOps: create a personal access token with *Code (read and write)* and *Work items (read)*, enter it in
-Settings, then **Push current branch**. After that, tasks can start from work items and end in pull requests.
+Settings, then push your main branch from there. After that, tasks can start from work items and end in pull requests.
 `azure-pipelines.yml` runs the checks there. The token is stored in `.pm/console/`, which git ignores.
 
 Whole project at once: put the plan, database schema and UI reference in `docs/` and run `pnpm autobuild`.

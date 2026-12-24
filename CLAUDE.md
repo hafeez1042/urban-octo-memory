@@ -41,7 +41,7 @@ After changing `packages/types` or `packages/backend`, run `pnpm build`.
 4. Add business rules in the service, with tests.
 5. Migrate, run all checks, look at the screens.
 
-`ExampleTask` is the reference. Delete it when the project has its own first entity.
+`ExampleTask` is the reference. Delete it when the project has its own first entity; the scaffold still finds it in git.
 
 ## Never
 

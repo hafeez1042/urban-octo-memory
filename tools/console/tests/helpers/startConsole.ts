@@ -50,7 +50,7 @@ export interface IClaudeCall {
   port?: string;
 }
 
-const createRepository = (root: string) => {
+export const createRepository = (root: string) => {
   fs.mkdirSync(root, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
@@ -108,6 +108,12 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     await exited;
   };
 
+  const readCalls = () => {
+    const file = path.join(claude, "calls.jsonl");
+    const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : [];
+    return lines.map((line) => JSON.parse(line) as IClaudeCall);
+  };
+
   return {
     home,
     root,
@@ -122,11 +128,7 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
         return task.status === status && task;
       }),
     /** Everything Claude was asked so far. */
-    claudeCalls: () => {
-      const file = path.join(claude, "calls.jsonl");
-      const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : [];
-      return lines.map((line) => JSON.parse(line) as IClaudeCall);
-    },
+    claudeCalls: readCalls,
     /** Makes Claude refuse all work with this message, until it is called without one. */
     setLimit: (message?: string) => {
       const file = path.join(claude, "limit");
@@ -144,6 +146,8 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     },
     stop: async () => {
       if (server.exitCode === null && server.signalCode === null) await close();
+      // On Windows the console is ended at once, without a chance to end what it started.
+      readCalls().filter(({ pid }) => isAlive(pid)).forEach(({ pid }) => process.kill(pid));
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
