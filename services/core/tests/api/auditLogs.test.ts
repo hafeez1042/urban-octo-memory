@@ -47,6 +47,12 @@ describe("audit log", () => {
     expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
+  it("has no moment of change to ask for, because entries never change", async () => {
+    const response = await admin.list("/audit-logs", { updatedSince: "2026-01-01T00:00:00Z" });
+    expect(response.status).toBe(422);
+    expect(response.body.validationErrors).toHaveProperty(["query.updatedSince"]);
+  });
+
   it("finds entries by event and by person", async () => {
     const entry = { entity_id: null, changed: [], actor_id: null, request_id: null };
     await AuditLog.bulkCreate([

@@ -40,7 +40,8 @@ afterEach(() => void vi.restoreAllMocks());
 
 describe("an unexpected error", () => {
   it("tells the client nothing but the request id, and the log everything", async () => {
-    const response = await failWith(new Error("secret detail", { cause: new Error("the real reason") }));
+    failure = new Error("secret detail", { cause: new Error("the real reason") });
+    const response = await alice.get("/test-failure?q=private");
     expect(response.status).toBe(500);
     expect(response.body).toMatchObject({ success: false, code: "internal_error" });
     expect(JSON.stringify(response.body)).not.toMatch(/secret|reason|\.ts/);
@@ -48,6 +49,7 @@ describe("an unexpected error", () => {
     const entry = logs.entries().find((line) => line.level === "error");
     expect(entry).toMatchObject({ message: "Request failed", method: "GET", path: "/api/v1/test-failure" });
     expect(entry?.requestId).toBe(response.body.requestId);
+    expect(logs.text()).not.toContain("private");
     expect(entry?.error).toMatch(/secret detail[^]*errors\.test\.ts[^]*Caused by: Error: the real reason/);
   });
 

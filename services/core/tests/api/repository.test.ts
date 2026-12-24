@@ -15,6 +15,13 @@ const create = async (client: typeof alice, body: object): Promise<INote> =>
 const idOf = async (client: typeof alice) => (await client.get("/me")).body.data.id as string;
 
 describe("writing", () => {
+  it("saves what the contract made of the input", async () => {
+    const note = await create(alice, { title: "  Tea \n" });
+    expect(note.title).toBe("Tea");
+    const { data } = (await alice.patch(`/notes/${note.id}`).send({ title: " Coffee " })).body;
+    expect(data.title).toBe("Coffee");
+  });
+
   it("stamps who created and who last changed a record", async () => {
     const note = await create(alice, { title: "Hers" });
     const [aliceId, adminId] = [await idOf(alice), await idOf(admin)];

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
 import { signInAs } from "../helpers/client";
 import { type INote, Note, useNotes } from "../helpers/notes";
+import { recordStatements } from "../helpers/statements";
 
 useNotes();
 const alice = signInAs("alice");
@@ -40,8 +41,9 @@ describe("filters", () => {
     ["nin", { title: { nin: ["Alpha", "beta"] } }, ["Gamma 100%"]],
     ["contains, any case", { title: { contains: "MM" } }, ["Gamma 100%"]],
     ["contains, wildcard as text", { title: { contains: "0%" } }, ["Gamma 100%"]],
-    ["startsWith", { title: { startsWith: "al" } }, ["Alpha"]],
-    ["endsWith", { title: { endsWith: "TA" } }, ["beta"]],
+    ["contains, wildcards nobody wrote", { title: { contains: "a%a", startsWith: "_" } }, []],
+    ["startsWith", { title: { startsWith: "a" } }, ["Alpha"]],
+    ["endsWith", { title: { endsWith: "A" } }, ["Alpha", "beta"]],
     ["boolean", { is_public: { eq: true } }, ["Alpha"]],
     ["uuid", { parent_id: { eq: parentId } }, ["beta"]],
     ["day", { due_on: { gte: "2026-01-15" } }, ["beta"]],
@@ -98,9 +100,15 @@ describe("offset pages", () => {
   });
 
   it("shows every row exactly once when all of them sort the same", async () => {
-    const seen = [];
-    for (const skip of [0, 1, 2, 3]) seen.push(...(await titles({ orderBy: "pages", limit: 1, skip })));
+    const seen: string[] = [];
+    const statements = await recordStatements(async () => {
+      for (const skip of [0, 1, 2, 3]) seen.push(...(await titles({ orderBy: "pages", limit: 1, skip })));
+    });
     expect(seen.sort()).toEqual(["a", "b", "c", "d"]);
+    // Four rows come in the same order by luck. Many do not, unless the database is told how to break a tie.
+    const pages = statements.filter((sql) => /FROM "test_notes".* ORDER BY/.test(sql));
+    expect(pages).toHaveLength(4);
+    for (const sql of pages) expect(sql).toMatch(/ORDER BY "Note"\."pages" ASC, "Note"\."id" ASC/);
   });
 
   it("counts what the filter found, not what the page shows", async () => {
@@ -111,6 +119,12 @@ describe("offset pages", () => {
 
   it("refuses a cursor", async () => {
     expect((await admin.list("/notes", { cursor: "abc" })).status).toBe(422);
+  });
+
+  it("holds 200 rows at most", async () => {
+    expect((await admin.list("/notes", { limit: 200 })).status).toBe(200);
+    for (const limit of [201, 0, -1, 1.5, "10"])
+      expect((await admin.list("/notes", { limit })).status, String(limit)).toBe(422);
   });
 });
 
@@ -165,7 +179,10 @@ describe("cursor pages", () => {
     [{ order: "asc" }, 422],
     [{ cursor: "!!" }, 400],
     [{ cursor: Buffer.from('["2026-01-01T00:00:00Z","x"]').toString("base64url") }, 400],
-  ])("refuses %j", async (query, status) => {
-    expect((await admin.list("/note-feed", query)).status).toBe(status);
+  ])("refuses %j before the database sees it", async (query, status) => {
+    const statements = await recordStatements(async () => {
+      expect((await admin.list("/note-feed", query)).status).toBe(status);
+    });
+    expect(statements.filter((sql) => sql.includes("test_notes"))).toEqual([]);
   });
 });
