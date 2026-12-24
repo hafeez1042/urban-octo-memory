@@ -28,7 +28,7 @@
 | Gives | page numbers, total, sorting | steady speed, no skipped or repeated rows |
 | Cannot | stay fast at great depth | total, page numbers, custom sorting |
 | Repository | nothing to do | `protected override readonly pagination = "cursor"` |
-| Web | `useQuery` + `Pager` | `useCursorQuery` + `LoadMore` |
+| Web | `useListQuery` + `Pager` | `useCursorQuery` + `LoadMore` |
 | Example | `ExampleTask` | `AuditLog` |
 
 Expect under about 100,000 rows in one person's view → offset. Using the wrong one returns 422. Every list has a

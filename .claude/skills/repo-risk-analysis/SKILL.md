@@ -1,11 +1,13 @@
 ---
 name: repo-risk-analysis
-description: Repo-specific risk checklist for this app-template monorepo (Express API + Sequelize migrations + shared Zod contracts + React/Vite web). Use together with the general risk-analysis skill whenever assessing whether a change in this repo is safe to merge, ship, or deploy — "risk analysis", "what could break", "safe to merge?", "impact of this change", "pre-merge check" — so findings reflect this repo's layer rules, migration policy, and shared-package blast radius.
+description: Repo-specific risk checklist for this app-template monorepo (Express API + Sequelize migrations + shared Zod contracts + React/Vite web). Use whenever assessing whether a change in this repo is safe to merge, ship, or deploy — "risk analysis", "what could break", "safe to merge?", "impact of this change", "pre-merge check" — so findings reflect this repo's layer rules, migration policy, and shared-package blast radius.
 ---
 
 # Repo Risk Checklist (app-template)
 
-Run the general `risk-analysis` workflow (target → blast radius → categories → score → report). Add these repo-specific checks; they encode where this monorepo actually breaks.
+1. Find what the change touches: `git diff main...`, and who uses it (table below).
+2. Go through the checks.
+3. Report what can break, how bad it is (🔴 blocks, 🟠 fix first, 🟡 note), and what you checked.
 
 ## Blast radius by location
 
