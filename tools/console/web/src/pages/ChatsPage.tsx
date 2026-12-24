@@ -1,0 +1,63 @@
+import { DataState } from "@repo/ui/patterns/DataState";
+import { PageHeader } from "@repo/ui/patterns/PageHeader";
+import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
+import { Button } from "@repo/ui/primitives/button";
+import { Input } from "@repo/ui/primitives/input";
+import { useState } from "react";
+import { Link } from "react-router";
+import { useChats } from "../api/queries";
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const SEARCH_FROM = 10;
+
+const NewChatButton = () => (
+  <Button asChild>
+    <Link to="/chats/new">New chat</Link>
+  </Button>
+);
+
+export const ChatsPage = () => {
+  const { data: chats = [], isLoading, error, refetch } = useChats();
+  const [search, setSearch] = useState("");
+  const visible = chats.filter((chat) => chat.title.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <>
+      <PageHeader title="Chats" action={chats.length > 0 && <NewChatButton />} />
+      {chats.length >= SEARCH_FROM && (
+        <Input
+          type="search"
+          aria-label="Search chats"
+          placeholder="Search chats…"
+          className="mb-4 max-w-xs"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      <DataState
+        isLoading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        isEmpty={visible.length === 0}
+        empty={search ? { title: "No matching chats" } : { title: "No chats yet", action: <NewChatButton /> }}
+      >
+        <ul className="divide-y rounded-lg border">
+          {visible.map((chat) => (
+            <li key={chat.id} className="relative flex items-center justify-between gap-4 p-4 hover:bg-muted/50">
+              <Link to={`/chats/${chat.id}`} className="min-w-0 truncate font-medium after:absolute after:inset-0">
+                {chat.title}
+              </Link>
+              {chat.isRunning ? (
+                <StatusBadge tone="info">Answering</StatusBadge>
+              ) : (
+                <time dateTime={chat.updatedAt} className="shrink-0 text-sm text-muted-foreground">
+                  {dateFormat.format(new Date(chat.updatedAt))}
+                </time>
+              )}
+            </li>
+          ))}
+        </ul>
+      </DataState>
+    </>
+  );
+};

@@ -60,3 +60,6 @@ autobuild.profiles.json
 lib
 test-results
 *.tsbuildinfo
+
+# Local console state: tokens, logs, chats
+.pm/console/
