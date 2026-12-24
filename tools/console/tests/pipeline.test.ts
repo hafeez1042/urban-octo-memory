@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { toReadRule } from "../server/claude.ts";
 import type { ITask } from "../shared/types.ts";
 import { startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
 
@@ -27,7 +28,7 @@ describe("a task", () => {
     const task = await app.waitFor(id, "done");
     expect(stagesOf(task)).toEqual(["build:passed", "review:passed", "test:passed"]);
     expect(app.git("show", `${task.branch}:work.txt`)).toBe("good");
-    expect(app.git("log", "-1", "--format=%s", task.branch)).toBe(`feat(${id}): Add greeting`);
+    expect(app.git("log", "-1", "--format=%s", task.branch)).toBe("feat(c-001): add greeting");
     expect(fs.existsSync(path.join(app.root, "work.txt"))).toBe(false);
     expect(app.git("status", "--porcelain")).toBe("");
 
@@ -48,11 +49,16 @@ describe("a task", () => {
     const [build, review] = callsOf(task);
     expect(build?.args).toEqual(expect.arrayContaining(["--session-id", task.sessionId, "acceptEdits"]));
     expect(build?.prompt).toMatch(/^Task: Two pairs of eyes\n\nLook twice\n\nDo this task\./);
-    expect(review?.args).toEqual(
-      expect.arrayContaining(["--no-session-persistence", "Edit,Write,NotebookEdit"]),
-    );
+    expect(review?.args).toContain("--no-session-persistence");
     expect(review?.args).not.toContain("acceptEdits");
     expect(review?.prompt).toContain("Look twice");
+
+    // The person's own folder shares the stash, and the console does the rest.
+    const git = ["commit", "push", "switch", "stash"].map((command) => `Bash(git ${command} *)`);
+    const token = toReadRule(path.join(app.root, ".pm/console/settings.json"));
+    const deniedTo = (args: string[] = []) => args[args.indexOf("--disallowedTools") + 1]?.split(",");
+    expect(deniedTo(build?.args)).toEqual([...git, token]);
+    expect(deniedTo(review?.args)).toEqual(["Edit", "Write", "NotebookEdit", ...git, token]);
   });
 
   it("is fixed after a failed review, then reviewed and tested again", async () => {
@@ -141,6 +147,13 @@ describe("a task", () => {
     expect(stagesOf(task).slice(3)).toEqual(["fix:passed", "review:passed", "test:passed"]);
     expect(callsOf(task).at(-2)?.prompt).toMatch(/^The person says:\nmake it shorter/);
     expect(task.todo).toBeUndefined();
+  });
+
+  it("does not count as built when Claude was cut off after a first answer", async () => {
+    const { id } = await create("be cut off");
+    const task = await app.waitFor(id, "needs_you");
+    expect(task.blocker?.message).toBe("Claude stopped: no reason was given");
+    expect(stagesOf(task)).toEqual(["build:failed"]);
   });
 
   it("says why when Claude itself fails, and keeps what was asked", async () => {

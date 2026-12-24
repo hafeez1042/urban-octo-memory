@@ -33,7 +33,7 @@ export const ChatsPage = () => {
           type="search"
           aria-label="Search chats"
           placeholder="Search chats…"
-          className="mb-4 max-w-xs"
+          className="mb-4 sm:max-w-xs"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

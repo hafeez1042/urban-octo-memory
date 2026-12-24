@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { createRepository, installProgram } from "./helpers/startConsole.ts";
+import { createRepository, installProgram, startConsole, waitUntil } from "./helpers/startConsole.ts";
+import type { ITask } from "../shared/types.ts";
 
 const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "consoles-")));
 const program = installProgram(home);
@@ -52,6 +53,44 @@ describe("opening consoles", () => {
     fs.mkdirSync(folder);
     expect(await open(folder)).toBe(`The console is already open at http://localhost:${portOf(first)}`);
     expect(await open(createProject("three"), portOf(first))).toContain(`Port ${portOf(first)} is in use.`);
+  });
+
+  it("opens a project once, also when it is started twice at the same moment", async () => {
+    for (const name of ["four", "five", "six"]) {
+      const project = createProject(name);
+      const said = await Promise.all([open(project), open(project)]);
+      const [port] = said.filter((text) => text.startsWith("Console ready at")).map(portOf);
+      expect(said.sort()).toEqual([
+        `Console ready at http://localhost:${port}`,
+        `The console is already open at http://localhost:${port}`,
+      ]);
+    }
+  });
+
+  it("does not take the console of another project for its own", async () => {
+    const other = await open(createProject("seven"));
+    const project = createProject("eight");
+    fs.mkdirSync(path.join(project, ".pm/console"), { recursive: true });
+    fs.writeFileSync(
+      path.join(project, ".pm/console/port.json"),
+      JSON.stringify({ port: Number(portOf(other)) }),
+    );
+    expect(await open(project)).toMatch(/^Console ready at/);
+  });
+
+  it.skipIf(process.platform === "win32")("opens again while the last one is still closing", async () => {
+    const app = await startConsole();
+    const stubborn =
+      "for (const s of ['SIGINT','SIGTERM']) process.on(s, () => {}); setInterval(() => {}, 1000)";
+    await app.call("PATCH", "/settings", { checks: [`node -e "${stubborn}"`] });
+    const { body } = await app.call<ITask>("POST", "/tasks", { title: "Holds on", prompt: "" });
+    await waitUntil("it is tested", async () => (await app.readTask(body.id)).log.at(-1)?.kind === "command");
+    const closing = app.close("SIGHUP");
+    await app.open();
+    expect((await app.readTask(body.id)).task.status).toBe("needs_you");
+    await closing;
+    expect((await app.call("GET", "/tasks")).status).toBe(200);
+    await app.stop();
   });
 
   it("asks for a project when there is none", async () => {

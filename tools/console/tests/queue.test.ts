@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ITask } from "../shared/types.ts";
-import { isAlive, startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
+import { isAlive, sleep, startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
 
 const IS_WINDOWS = process.platform === "win32";
 
@@ -74,6 +75,52 @@ describe("the queue", () => {
     const { id } = await create("Quiet");
     await app.waitFor(id, "done");
     fs.rmSync(logs);
+  });
+
+  it("keeps running when tasks cannot be saved, and saves them later", async () => {
+    const file = path.join(app.root, ".pm/console/tasks.json");
+    const { id } = await create("take a moment");
+    await claudeOf((await app.readTask(id)).task);
+    fs.rmSync(file);
+    fs.mkdirSync(path.join(file, "in the way"), { recursive: true });
+    await waitUntil("it cannot go on", async () => {
+      const { task } = await app.readTask(id);
+      return task.status !== "running" || task.runs.length > 1;
+    });
+    fs.rmSync(file, { recursive: true });
+    const next = await create("Afterwards");
+    await app.waitFor(next.id, "done");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8")) as ITask[];
+    expect(saved.map((task) => task.id)).toEqual(expect.arrayContaining([id, next.id]));
+  });
+
+  it("never starts a task that is being deleted, also when that has to wait", async () => {
+    await app.call("PATCH", "/settings", { parallel: 1 });
+    // Its folder takes a moment to make, and git does one thing at a time.
+    fs.writeFileSync(path.join(app.root, ".gitattributes"), "*.big filter=slow\n");
+    fs.writeFileSync(path.join(app.root, "a.big"), "x\n");
+    app.git("config", "filter.slow.clean", "cat");
+    app.git("config", "filter.slow.smudge", "sleep 2; cat");
+    app.git("add", "-A");
+    app.git("commit", "-qm", "big file");
+    const first = await create("Slow to begin");
+    const unwanted = await create("Never mind");
+    await waitUntil("its folder is being made", () => fs.existsSync(`${first.worktree}.new`));
+    // Only a complete folder has the right name.
+    expect(fs.existsSync(first.worktree)).toBe(false);
+    let isRemoved = false;
+    const removing = remove(unwanted.id).finally(() => (isRemoved = true));
+    await waitUntil(
+      "it leaves the queue",
+      async () => (await app.readTask(unwanted.id)).task.status !== "queued",
+    );
+    await app.call("PATCH", "/settings", { parallel: 2 });
+    await sleep(500);
+    expect(isRemoved && !fs.existsSync(first.worktree)).toBe(false);
+    expect((await removing).status).toBe(200);
+    app.git("config", "filter.slow.smudge", "cat");
+    await app.waitFor(first.id, "done");
+    expect(app.claudeCalls().some((call) => call.cwd === unwanted.worktree)).toBe(false);
   });
 
   it("never uses a number twice, so an old branch is never continued by accident", async () => {
@@ -160,6 +207,17 @@ describe("closing the console", () => {
       expect((await remove(task.id)).status).toBe(200);
     },
   );
+
+  it.skipIf(IS_WINDOWS)("ends what it started also when it breaks down itself", async () => {
+    const fault = path.join(app.home, "fault.mjs");
+    fs.writeFileSync(fault, 'process.on("SIGUSR2", () => { throw new Error("A mistake in the console"); });');
+    vi.stubEnv("NODE_OPTIONS", `--import=${pathToFileURL(fault).href}`);
+    await app.restart();
+    vi.unstubAllEnvs();
+    const { pid } = await claudeOf(await create("be slow and unlucky"));
+    await app.restart("SIGUSR2");
+    expect(isAlive(pid)).toBe(false);
+  });
 
   it("survives a crash halfway a line of the log", async () => {
     const { id } = await create("Cut off");

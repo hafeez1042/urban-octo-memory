@@ -41,7 +41,8 @@ export const useStopChat = (id?: string) =>
 
 export const useSaveSettings = () =>
   useMutation({
-    mutationFn: (settings: Pick<ISettings, "parallel" | "checks">) => client.patch("/settings", settings),
+    mutationFn: (settings: Partial<Pick<ISettings, "parallel" | "checks">>) =>
+      client.patch("/settings", settings),
   });
 
 export interface IAzureInput {
@@ -65,7 +66,7 @@ export const useDisconnectAzure = () =>
   useMutation({ mutationFn: () => client.delete("/azure/connect"), onSuccess: forgetWorkItems });
 
 export const usePushBranch = () =>
-  useMutation({ mutationFn: () => client.post<{ branch: string }>("/azure/push") });
+  useMutation({ mutationFn: (branch: string) => client.post("/azure/push", { branch }) });
 
 export const useAddMcpServer = () =>
   useMutation({

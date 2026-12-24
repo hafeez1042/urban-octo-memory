@@ -2,27 +2,34 @@ import { FormField } from "@ui/patterns/Form";
 import { Button } from "@ui/primitives/button";
 import { Input } from "@ui/primitives/input";
 import { Textarea } from "@ui/primitives/textarea";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { ISettings } from "../../../shared/types.ts";
 import { useSaveSettings } from "../api/mutations";
 
 const MAX_PARALLEL = 6;
+const toLines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 export const PipelineSettings = ({ settings }: { settings: ISettings }) => {
   const save = useSaveSettings();
+  const inUse = settings.checks.join("\n");
+  const [typed, setTyped] = useState<string>();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const checks = String(form.get("checks"))
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-    save.mutate(
-      { parallel: Number(form.get("parallel")), checks },
-      { onSuccess: () => toast.success("Saved") },
-    );
+    const parallel = Number(new FormData(event.currentTarget).get("parallel"));
+    const checks = toLines(typed ?? inUse);
+    // Left as they were, they go on following the project.
+    const areChanged = checks.join("\n") !== inUse;
+    const showInUse = () => {
+      setTyped(undefined);
+      toast.success("Saved");
+    };
+    save.mutate({ parallel, ...(areChanged && { checks }) }, { onSuccess: showInUse });
   };
 
   return (
@@ -45,10 +52,10 @@ export const PipelineSettings = ({ settings }: { settings: ISettings }) => {
         {(control) => (
           <Textarea
             {...control}
-            name="checks"
             rows={5}
             className="font-mono"
-            defaultValue={settings.checks.join("\n")}
+            value={typed ?? inUse}
+            onChange={(event) => setTyped(event.target.value)}
           />
         )}
       </FormField>

@@ -42,6 +42,8 @@ export const TaskMenu = ({ task }: { task: ITask }) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const deleteTask = useDeleteTask(task.id);
   const navigate = useNavigate();
+  /** In place of this page, so Back does not lead to a task that is gone. */
+  const leave = () => void navigate("/tasks", { replace: true });
 
   return (
     <>
@@ -53,7 +55,7 @@ export const TaskMenu = ({ task }: { task: ITask }) => {
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         isPending={deleteTask.isPending}
-        onConfirm={() => deleteTask.mutate(undefined, { onSuccess: () => void navigate("/tasks") })}
+        onConfirm={() => deleteTask.mutate(undefined, { onSuccess: leave })}
         onClose={() => setIsDeleting(false)}
       />
     </>

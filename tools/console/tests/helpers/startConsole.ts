@@ -134,6 +134,10 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     port,
     url,
     git,
+    /** Makes the project run this before every commit or push, also those of tasks. */
+    setHook: (name: string, script: string) =>
+      fs.writeFileSync(path.join(root, ".git/hooks", name), `#!/bin/sh\n${script}\n`, { mode: 0o755 }),
+    removeHook: (name: string) => fs.rmSync(path.join(root, ".git/hooks", name)),
     call,
     readTask,
     waitFor: (id: string, status: ITask["status"]) =>

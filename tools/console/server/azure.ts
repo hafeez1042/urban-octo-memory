@@ -1,7 +1,7 @@
 import * as z from "zod";
 import type { ITask, IWorkItem } from "../shared/types.ts";
 import { UserError } from "./errors.ts";
-import { currentBranch, git } from "./git.ts";
+import { git, hasBranch } from "./git.ts";
 import { getSettings, saveSettings, type IAzureConnection } from "./settings.ts";
 
 const API_VERSION = "7.1";
@@ -150,26 +150,38 @@ export const readWorkItem = async (id: number) => {
   };
 };
 
-/** The token travels in the environment, so it shows up neither in the process list nor in .git/config. */
+/** In the environment, so what is in it shows up neither in the process list nor in `.git/config`. */
+const toGitConfig = (settings: [name: string, value: string][]) => ({
+  GIT_CONFIG_COUNT: String(settings.length),
+  ...Object.fromEntries(
+    settings.flatMap(([name, value], index) => [
+      [`GIT_CONFIG_KEY_${index}`, name],
+      [`GIT_CONFIG_VALUE_${index}`, value],
+    ]),
+  ),
+});
+
 const push = (connection: IAzureConnection, branch: string) => {
   const url = `${projectUrlOf(connection)}/_git/${encodeURIComponent(connection.repository)}`;
-  return git(["push", url, `refs/heads/${branch}:refs/heads/${branch}`], undefined, {
-    GIT_TERMINAL_PROMPT: "0",
-    GIT_CONFIG_COUNT: "2",
-    GIT_CONFIG_KEY_0: "http.extraHeader",
-    GIT_CONFIG_VALUE_0: `Authorization: ${authorizationOf(connection)}`,
-    // A redirect would take the header along to another address.
-    GIT_CONFIG_KEY_1: "http.followRedirects",
-    GIT_CONFIG_VALUE_1: "false",
+  const env = toGitConfig([
+    // For this address only: a hook of the project may use git for another one.
+    [`http.${url}.extraHeader`, `Authorization: ${authorizationOf(connection)}`],
+    // A redirect would take the header along.
+    ["http.followRedirects", "false"],
+    // When the token is refused, that is the answer. Nobody sees a window that asks for another one.
+    ["credential.helper", ""],
+  ]);
+  return git(["push", url, `refs/heads/${branch}:refs/heads/${branch}`], {
+    env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },
   });
 };
 
-export const pushCurrentBranch = async () => {
+export const pushSchema = z.object({ branch: z.string().min(1).max(300) }).strict();
+
+export const pushBranch = async ({ branch }: z.infer<typeof pushSchema>) => {
   const connection = saved();
-  const branch = await currentBranch();
-  if (!branch) throw new UserError("Check out a branch first.");
+  if (!(await hasBranch(branch))) throw new UserError(`There is no branch ${branch}.`);
   await push(connection, branch);
-  return { branch };
 };
 
 interface IPullRequest {

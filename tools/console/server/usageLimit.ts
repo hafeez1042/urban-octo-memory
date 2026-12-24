@@ -2,6 +2,8 @@ const DEFAULT_WAIT_MS = 30 * 60_000;
 const OVERLOADED_WAIT_MS = 3 * 60_000;
 /** The reset is given rounded; going back too early only hits the limit again. */
 const MARGIN_MS = 60_000;
+/** So a time that has only just passed is today's, and not tomorrow's. */
+const JUST_NOW_MS = 10 * 60_000;
 
 const OVERLOADED = /overloaded|\b529\b/i;
 const LIMIT =
@@ -13,7 +15,7 @@ const nextClockTime = ([, hour = "", minute = "0", half]: RegExpExecArray, now: 
   const hours = half ? (Number(hour) % 12) + (half.toLowerCase() === "pm" ? 12 : 0) : Number(hour);
   const time = new Date(now);
   time.setHours(hours, Number(minute), 0, 0);
-  if (time <= now) time.setDate(time.getDate() + 1);
+  if (time.getTime() < now.getTime() - JUST_NOW_MS) time.setDate(time.getDate() + 1);
   return time.getTime();
 };
 
@@ -22,7 +24,9 @@ export const limitEndsAt = (error: string, now = new Date()): Date | null => {
   if (OVERLOADED.test(error)) return new Date(now.getTime() + OVERLOADED_WAIT_MS);
   if (!LIMIT.test(error)) return null;
   const epoch = EPOCH.exec(error)?.[1];
-  if (epoch) return new Date(Number(epoch) * 1000 + MARGIN_MS);
   const clock = CLOCK.exec(error);
-  return new Date(clock ? nextClockTime(clock, now) + MARGIN_MS : now.getTime() + DEFAULT_WAIT_MS);
+  if (!epoch && !clock) return new Date(now.getTime() + DEFAULT_WAIT_MS);
+  const reset = clock && !epoch ? nextClockTime(clock, now) : Number(epoch) * 1000;
+  // Never at once: a limit that is still there would be hit again and again.
+  return new Date(Math.max(reset, now.getTime()) + MARGIN_MS);
 };

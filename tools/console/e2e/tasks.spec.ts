@@ -89,7 +89,18 @@ test("a task is stopped, continued and deleted", async ({ page }) => {
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByText("No tasks yet")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByText("No tasks yet")).toBeVisible();
   expect(failures).toEqual([]);
+});
+
+test("everything works without a network, because the console is on this computer", async ({ page }) => {
+  await page.goto("/tasks/new");
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await page.getByLabel("Title").fill("On a train");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(group(page, "Done").getByRole("link", { name: "On a train" })).toBeVisible();
 });
 
 test("failing tests show their output, and can be tried again", async ({ page, app }) => {

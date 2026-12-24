@@ -23,11 +23,12 @@ if (!fs.existsSync(path.join(ROOT, ".git"))) {
   process.exit(1);
 }
 
-const openPort = await findOpenConsole();
-if (openPort) {
-  print(`The console is already open at http://localhost:${openPort}`);
+const leaveTo = (port: number) => {
+  print(`The console is already open at http://localhost:${port}`);
   process.exit(0);
-}
+};
+const openPort = await findOpenConsole();
+if (openPort) leaveTo(openPort);
 
 hideDataFromGit();
 const server = createServer((request, response) => {
@@ -39,10 +40,26 @@ const server = createServer((request, response) => {
   if (!handleApi(request, response)) servePage(request, response);
 });
 
-const port = await listen(server, process.env.CONSOLE_PORT ? Number(process.env.CONSOLE_PORT) : undefined);
+const wanted = process.env.CONSOLE_PORT ? Number(process.env.CONSOLE_PORT) : undefined;
+const { port, isNew } = await listen(server, wanted);
+if (!isNew) leaveTo(port);
+
+/** A file that cannot be read now, such as one that is being edited, is no reason to end what is running. */
+const tick = () => {
+  try {
+    startNext();
+  } catch (error) {
+    printError(error);
+  }
+};
+const ticking = setInterval(tick, TICK_MS);
 
 let closing: Promise<void> | undefined;
 const shutdown = (exitCode: number) => {
+  // At once: ending the programs takes a while, and a console that is started meanwhile is the new one.
+  clearInterval(ticking);
+  server.close();
+  server.closeAllConnections();
   closing ??= stopAll().then(() => process.exit(exitCode));
 };
 // SIGHUP: the terminal window was closed. Ctrl+C arrives twice when pnpm or npx passes it on as well.
@@ -56,5 +73,4 @@ process.on("uncaughtException", (error) => {
 
 recoverTasks();
 startNext();
-setInterval(startNext, TICK_MS);
 print(`Console ready at http://localhost:${port}`);

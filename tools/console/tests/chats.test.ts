@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { toReadRule } from "../server/claude.ts";
 import type { IChat, IChatSummary, ITask } from "../shared/types.ts";
 import { startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
 
@@ -41,6 +42,11 @@ describe("chats", () => {
       { role: "user", text: "Hello there", steps: [] },
       { role: "assistant", text: "Answer to **Hello there**", steps: ["Bash: Look around"] },
     ]);
+
+    // As in a terminal, except that the access token stays unread.
+    const { args = [] } = app.claudeCalls()[0] ?? {};
+    const token = toReadRule(path.join(app.root, ".pm/console/settings.json"));
+    expect(args[args.indexOf("--disallowedTools") + 1]).toBe(token);
 
     await app.call("POST", `/chats/${id}/messages`, { text: "And again" });
     expect((await answered(id)).messages.map((message) => message.text)).toEqual([

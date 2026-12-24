@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 import { startFakeAzure, TOKEN } from "../tests/helpers/fakeAzure.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -19,8 +21,12 @@ test("Azure DevOps: from connecting to a pull request", async ({ page, app }) =>
   await connect(page, azure.url, TOKEN);
   await expect(page.getByText("Connected to web")).toBeVisible();
   await expect(page.getByText("Shop / web")).toBeVisible();
+  // Somebody goes to another branch in the terminal. The button does what it says.
+  app.git("switch", "-qc", "other");
   await page.getByRole("button", { name: "Push main" }).click();
   await expect(page.getByText("Pushed main")).toBeVisible();
+  app.git("switch", "-q", "main");
+  expect(app.git("--git-dir", azure.repository, "branch", "--format=%(refname:short)")).toBe("main");
 
   await page.goto("/tasks/new");
   await page.getByRole("button", { name: "Start Add export" }).click();
@@ -96,6 +102,36 @@ test("MCP servers are added and removed", async ({ page }) => {
   await expect(page.getByRole("alertdialog")).toContainText("Remove “docs”?");
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText("https://mcp.example.com")).toHaveCount(0);
+});
+
+test("the test commands follow the project, except while others are chosen", async ({ page, app }) => {
+  const writeScripts = (...names: string[]) => {
+    const scripts = Object.fromEntries(names.map((name) => [name, "x"]));
+    fs.writeFileSync(path.join(app.root, "package.json"), JSON.stringify({ scripts }));
+  };
+  const commands = page.getByLabel("Test commands");
+  const save = async () => {
+    const isSaved = page.waitForResponse((response) => response.request().method() === "PATCH");
+    await page.getByRole("button", { name: "Save" }).click();
+    await isSaved;
+  };
+  await app.call("PATCH", "/settings", { checks: [] });
+  writeScripts("test");
+  await page.goto("/settings");
+  await expect(commands).toHaveValue("npm run test");
+  await page.getByLabel("Tasks at the same time").fill("3");
+  await save();
+  writeScripts("lint", "test");
+  await page.reload();
+  await expect(commands).toHaveValue("npm run lint\nnpm run test");
+
+  await commands.fill("make test");
+  await save();
+  await page.reload();
+  await expect(commands).toHaveValue("make test");
+  await commands.fill("");
+  await save();
+  await expect(commands).toHaveValue("npm run lint\nnpm run test");
 });
 
 test("the pipeline's settings are kept", async ({ page }) => {

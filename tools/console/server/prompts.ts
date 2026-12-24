@@ -1,8 +1,8 @@
 /** Said with every build and fix. */
 export const WORK_RULES =
   "Follow CLAUDE.md and the rules it names. Include the tests the change needs. Do not commit, push or switch branch: " +
-  "the console does that. If you cannot continue without a decision from the person, end with one line: " +
-  "NEEDS_YOU: <question>";
+  "the console does that. Do not use git stash: it is shared with the person's own folder. If you cannot continue " +
+  "without a decision from the person, end with one line: NEEDS_YOU: <question>";
 
 /** Finds the question that `WORK_RULES` asks for. */
 export const QUESTION = /^[^\w\n]*NEEDS_YOU:\s*(.+)$/m;

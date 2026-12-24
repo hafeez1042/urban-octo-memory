@@ -19,8 +19,8 @@ export interface IRunOptions {
   /** `command` is a whole command line. Only for commands from the settings file, never for request input. */
   shell?: boolean;
   signal?: AbortSignal;
-  /** Something that hangs would otherwise keep its place forever. */
-  minutes?: number;
+  /** Something that hangs would otherwise keep its place forever. `null`: only the person ends it. */
+  minutes: number | null;
   onLine?: (line: string) => void;
 }
 
@@ -28,8 +28,10 @@ export interface IRunResult {
   code: number;
   /** Everything it printed. */
   output: string;
-  /** Only what it printed as an error. */
-  errorOutput: string;
+  /** Without what it printed as an error or a warning. */
+  stdout: string;
+  /** Only that. */
+  stderr: string;
 }
 
 /** Also finds what left the group, such as the web server that Playwright starts for its tests. */
@@ -72,6 +74,14 @@ const force = (child: ChildProcess) => {
   signalTree(child, "SIGKILL");
   child.stdout?.destroy();
   child.stderr?.destroy();
+};
+
+/** What it left in the background, such as a web server, would keep its port for good. */
+const endLeftovers = (child: ChildProcess) => {
+  // Windows cannot find them any more, once what started them is gone.
+  if (IS_WINDOWS || !child.pid) return;
+  send(-child.pid, "SIGKILL");
+  running.get(child)?.forEach((pid) => send(pid, "SIGKILL"));
 };
 
 const stop = (child: ChildProcess, [signal = "SIGKILL", ...firmer] = SIGNALS) => {
@@ -118,7 +128,8 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
     const limit = options.minutes ? setTimeout(onLate, options.minutes * MINUTE_MS) : undefined;
 
     let output = "";
-    let errorOutput = "";
+    let stdout = "";
+    let stderr = "";
     let partial = "";
     const readLines = (chunk: string) => {
       partial += chunk;
@@ -130,11 +141,12 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
     };
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       output = (output + chunk).slice(-MAX_OUTPUT);
+      stdout = (stdout + chunk).slice(-MAX_OUTPUT);
       if (options.onLine) readLines(chunk);
     });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       output = (output + chunk).slice(-MAX_OUTPUT);
-      errorOutput = (errorOutput + chunk).slice(-MAX_OUTPUT);
+      stderr = (stderr + chunk).slice(-MAX_OUTPUT);
     });
     // The program may exit without reading its input.
     child.stdin.on("error", () => undefined).end(options.input ?? "");
@@ -153,12 +165,13 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
     // A server it left in the background keeps the output open, so "close" would never come.
     child.on("exit", () => (leftovers = setTimeout(() => force(child), GRACE_MS)));
     child.on("close", (code) => {
+      endLeftovers(child);
       finish();
       if (isClosing) return;
       if (partial.trim()) options.onLine?.(partial);
       if (options.signal?.aborted) reject(options.signal.reason as Error);
       else if (isLate)
         reject(new UserError(`“${command}” did not finish within ${options.minutes} minutes.`));
-      else resolve({ code: code ?? 1, output, errorOutput });
+      else resolve({ code: code ?? 1, output, stdout, stderr });
     });
   });

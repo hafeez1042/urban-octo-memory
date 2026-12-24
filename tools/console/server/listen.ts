@@ -1,6 +1,6 @@
 import type { Server } from "node:http";
 import type { ISettings } from "../shared/types.ts";
-import { ROOT } from "./paths.ts";
+import { ROOT, toComparable } from "./paths.ts";
 import { dataFile, readJson, writeJson } from "./store.ts";
 
 /** Loopback only: this server runs commands and has no sign-in. */
@@ -14,10 +14,10 @@ const isOwnConsole = async (port: number) => {
   const url = `http://${HOST}:${port}/api/settings`;
   const response = await fetch(url, { signal: AbortSignal.timeout(ANSWER_MS) }).catch(() => null);
   const settings = (await response?.json().catch(() => null)) as Partial<ISettings> | null | undefined;
-  return settings?.folder === ROOT;
+  return settings?.folder !== undefined && toComparable(settings.folder) === toComparable(ROOT);
 };
 
-/** Two consoles on one project would run every task twice. Returns the port of the one that is open. */
+/** Returns the port of the console that is open for this project, if there is one. */
 export const findOpenConsole = async () => {
   const { port } = readJson<{ port?: number }>(FILE, {});
   return port !== undefined && (await isOwnConsole(port)) ? port : null;
@@ -36,12 +36,18 @@ const tryPort = (server: Server, port: number) =>
     });
   });
 
-/** Takes the first free port, so the consoles of several projects can be open at once. */
+/**
+ * Takes the first free port, so the consoles of several projects can be open at once. Not two for the same
+ * project, which would run every task twice: when both start at the same moment, the second one finds the
+ * first on the way, because they try the same ports.
+ */
 export const listen = async (server: Server, wanted?: number) => {
   for (let port = wanted ?? FIRST_PORT; port <= (wanted ?? LAST_PORT); port += 1) {
-    if (!(await tryPort(server, port))) continue;
-    writeJson(FILE, { port });
-    return port;
+    if (await tryPort(server, port)) {
+      writeJson(FILE, { port });
+      return { port, isNew: true };
+    }
+    if (await isOwnConsole(port)) return { port, isNew: false };
   }
   throw new Error(
     wanted ? `Port ${wanted} is in use.` : `Ports ${FIRST_PORT} to ${LAST_PORT} are all in use.`,

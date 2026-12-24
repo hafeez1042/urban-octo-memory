@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ISettings, ITask, IWorkItem } from "../shared/types.ts";
@@ -81,7 +83,7 @@ describe("working with Azure DevOps", () => {
   });
 
   it("goes from a work item to a pull request", async () => {
-    expect((await app.call("POST", "/azure/push")).body).toEqual({ branch: "main" });
+    expect((await app.call("POST", "/azure/push", { branch: "main" })).status).toBe(200);
     const { body: items } = await app.call<IWorkItem[]>("GET", "/azure/work-items");
     expect(items).toEqual([{ id: 42, title: "Add export", type: "User Story", state: "New" }]);
     expect((await app.call("POST", "/azure/work-items/x/import")).status).toBe(422);
@@ -103,6 +105,55 @@ describe("working with Azure DevOps", () => {
     expect(fs.readFileSync(path.join(app.root, ".git/config"), "utf8")).not.toMatch(
       /extraHeader|Authorization/i,
     );
+  });
+
+  it("pushes the branch that was asked for, and nothing else", async () => {
+    app.git("branch", "asked-for");
+    app.git("switch", "-qc", "checked-out-now");
+    const push = (branch: string) => app.call("POST", "/azure/push", { branch });
+    expect((await push("asked-for")).status).toBe(200);
+    app.git("switch", "-q", "main");
+    const pushed = app.git("--git-dir", azure.repository, "branch", "--format=%(refname:short)").split("\n");
+    expect(pushed).toContain("asked-for");
+    expect(pushed).not.toContain("checked-out-now");
+    // Git would find these as well, or take them for something else.
+    for (const name of ["HEAD", "heads/main", "main:other", "--all", "gone"]) {
+      expect((await push(name)).body.message).toBe(`There is no branch ${name}.`);
+    }
+  });
+
+  it("says why a push was refused, and does not call the work sent", async () => {
+    const { body } = await app.call<ITask>("POST", "/tasks", { title: "Not welcome", prompt: "" });
+    await app.waitFor(body.id, "done");
+    azure.setRefusal("TF402455: Pushes to this branch are not permitted");
+    const answer = await app.call("POST", `/tasks/${body.id}/pull-request`);
+    azure.setRefusal();
+    expect(answer.status).toBe(400);
+    expect(answer.body.message).toMatch(/^git push failed: [^]*TF402455: Pushes to this branch/);
+    expect((await app.readTask(body.id)).task.pullRequestUrl).toBeUndefined();
+  });
+
+  it("gives the token to no other server, whether redirected there or through a hook", async () => {
+    const received: string[] = [];
+    const other = createServer((request, response) => {
+      received.push(`${request.url} ${request.headers.authorization ?? "no token"}`);
+      response.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const address = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+
+    azure.setRedirect(address);
+    expect((await app.call("GET", "/azure/work-items")).status).toBe(400);
+    expect((await app.call("POST", "/azure/push", { branch: "main" })).status).toBe(400);
+    azure.setRedirect();
+    expect(received).toEqual([]);
+
+    app.setHook("pre-push", `git ls-remote ${address}/somebody/else.git || true`);
+    app.git("commit", "-qm", "something to push", "--allow-empty");
+    expect((await app.call("POST", "/azure/push", { branch: "main" })).status).toBe(200);
+    app.removeHook("pre-push");
+    other.close();
+    expect(received).toEqual(["/somebody/else.git/info/refs?service=git-upload-pack no token"]);
   });
 
   it("brings the pull request up to date after a change, and opens a new one once that is merged", async () => {

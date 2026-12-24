@@ -1,22 +1,27 @@
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askClaude, describeStep } from "../server/claude.ts";
+import { askClaude, describeStep, toReadRule, type IClaudeOptions } from "../server/claude.ts";
+
+const QUESTION: IClaudeOptions = { prompt: "Hello", cwd: os.tmpdir(), role: "chat", minutes: 1 };
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("asking Claude", () => {
   it.skipIf(process.platform === "win32")("says so when Claude Code is not installed", async () => {
     vi.stubEnv("PATH", "");
-    await expect(askClaude({ prompt: "Hello", cwd: os.tmpdir() })).rejects.toThrow(
-      "Claude Code is not installed or not on the PATH.",
-    );
+    await expect(askClaude(QUESTION)).rejects.toThrow("Claude Code is not installed or not on the PATH.");
   });
 
   it("does not blame Claude when the folder is gone", async () => {
     const cwd = path.join(os.tmpdir(), "no-such-folder");
-    await expect(askClaude({ prompt: "Hello", cwd })).rejects.toThrow(`The folder ${cwd} was removed.`);
+    await expect(askClaude({ ...QUESTION, cwd })).rejects.toThrow(`The folder ${cwd} was removed.`);
   });
+
+  it.each([
+    ["/home/ada/app/.pm/x.json", "Read(//home/ada/app/.pm/x.json)"],
+    ["C:\\Users\\Ada (work)\\app, new\\.pm\\x.json", "Read(//c/Users/Ada??work?/app??new/.pm/x.json)"],
+  ])("names the file %s the way its rules do", (file, rule) => expect(toReadRule(file)).toBe(rule));
 });
 
 describe("what Claude did", () => {

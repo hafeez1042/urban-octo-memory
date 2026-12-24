@@ -112,8 +112,10 @@ export const sendMessage = (id: string, text: string) => {
   askClaude({
     prompt: text,
     cwd: stored?.cwd ?? ROOT,
+    role: "chat",
     session: { id, isNew: stored === undefined },
     signal: controller.signal,
+    minutes: null,
     onBlock: () => announce("chats"),
   })
     .then(() => pending.delete(id))

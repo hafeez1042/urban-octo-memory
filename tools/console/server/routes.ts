@@ -6,7 +6,8 @@ import {
   connect,
   listWorkItems,
   openPullRequest,
-  pushCurrentBranch,
+  pushBranch,
+  pushSchema,
   readWorkItem,
 } from "./azure.ts";
 import { listChats, readChat, sendMessage, stopChat } from "./chats.ts";
@@ -84,7 +85,7 @@ export const ROUTES: Record<string, IHandler> = {
 
   "POST /azure/connect": ({ body }) => connect(azureInputSchema.parse(body)),
   "DELETE /azure/connect": () => forgetAzure(),
-  "POST /azure/push": () => pushCurrentBranch(),
+  "POST /azure/push": ({ body }) => pushBranch(pushSchema.parse(body)),
   "GET /azure/work-items": () => listWorkItems(),
   "POST /azure/work-items/:id/import": async ({ id }) =>
     start(await readWorkItem(z.coerce.number().int().positive().parse(id))),

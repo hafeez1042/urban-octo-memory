@@ -7,7 +7,8 @@ const OWNER_ONLY = 0o600;
 
 export const readJson = <T>(file: string, fallback: T): T => {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+    // Some editors on Windows put a mark in front of the text.
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as T;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
     throw new UserError(`${file} is not readable JSON. Correct or delete it.`, 500);

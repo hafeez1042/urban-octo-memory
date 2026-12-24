@@ -16,7 +16,7 @@ const PushBranch = ({ branch }: Pick<ISettings, "branch">) => {
         variant="outline"
         disabled={push.isPending}
         className="max-w-full"
-        onClick={() => push.mutate(undefined, { onSuccess: showResult })}
+        onClick={() => push.mutate(branch, { onSuccess: showResult })}
       >
         <span className="truncate">{push.isPending ? "Pushing…" : `Push ${branch}`}</span>
       </Button>

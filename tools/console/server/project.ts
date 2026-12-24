@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT } from "./paths.ts";
 import { readJson } from "./store.ts";
 
 /** By the lock file it leaves: how a project's own tools are installed and run. */
@@ -27,13 +26,13 @@ const CHECKS = [
   "test:e2e",
 ];
 
-/** Whatever the project calls its own checks. Changed ones are kept in the settings. */
-export const findChecks = () => {
+/** Whatever the project in this folder calls its own checks. */
+export const findChecks = (folder: string) => {
   const { scripts = {} } = readJson<{ scripts?: Record<string, string> }>(
-    path.join(ROOT, "package.json"),
+    path.join(folder, "package.json"),
     {},
   );
-  const { name } = packageManagerOf(ROOT) ?? { name: "npm" };
+  const { name } = packageManagerOf(folder) ?? { name: "npm" };
   // `npm init` leaves a test that always fails.
   const found = CHECKS.filter((script) => scripts[script] && !scripts[script].includes("no test specified"));
   // The browser tests of what changed are enough, where a project can tell.

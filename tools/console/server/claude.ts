@@ -6,6 +6,7 @@ import { ROOT } from "./paths.ts";
 import { IS_WINDOWS, run } from "./process.ts";
 import { packageManagerOf } from "./project.ts";
 import { getSettings } from "./settings.ts";
+import { dataFile } from "./store.ts";
 import { limitEndsAt } from "./usageLimit.ts";
 
 const ERROR_LENGTH = 400;
@@ -13,6 +14,9 @@ const STEP_LENGTH = 160;
 const WORK_COMMANDS = ["git status", "git diff", "git log", "git show", "git rm", "git mv", "mkdir"];
 /** Anything else would need quotes, here and on the command line. */
 const SIMPLE_COMMAND = /^[\w@:./ -]+$/;
+const toBashRule = (command: string) => `Bash(${command} *)`;
+
+export type IClaudeRole = "chat" | "builder" | "reviewer";
 
 /**
  * Nobody can answer a permission prompt here, so what the work needs is allowed up front, and no more. A
@@ -20,13 +24,30 @@ const SIMPLE_COMMAND = /^[\w@:./ -]+$/;
  */
 const workPermissions = () => {
   const { name = "npm" } = packageManagerOf(ROOT) ?? {};
-  const checks = getSettings().checks.filter((command) => SIMPLE_COMMAND.test(command));
-  const commands = [name, ...WORK_COMMANDS, ...checks].map((command) => `Bash(${command} *)`);
+  // Those of the project itself run through its package manager.
+  const checks = getSettings().checks?.filter((command) => SIMPLE_COMMAND.test(command)) ?? [];
+  const commands = [name, ...WORK_COMMANDS, ...checks].map(toBashRule);
   // Claude Code writes names the same way.
   const servers = listMcpServers().map((server) => `mcp__${server.name.replaceAll(/[^\w-]/g, "_")}`);
   return ["--permission-mode", "acceptEdits", "--allowedTools", [...commands, ...servers].join(",")];
 };
-const READ_PERMISSIONS = ["--permission-mode", "default", "--disallowedTools", "Edit,Write,NotebookEdit"];
+
+/** An absolute path starts with two slashes there. A `?` stands for any character, so none ends the rule early. */
+export const toReadRule = (file: string) => {
+  const [, drive, rest = file] = /^([A-Za-z]):(.*)$/.exec(file) ?? [];
+  const absolute = `${drive ? `/${drive.toLowerCase()}` : ""}${rest.replaceAll("\\", "/")}`;
+  return `Read(/${absolute.replaceAll(/[^\w./-]/g, "?")})`;
+};
+
+/** The console does the rest of this itself, and the stash is shared with the person's own folder. */
+const TASK_GIT = ["git commit", "git push", "git switch", "git stash"].map(toBashRule);
+
+/** Refused in every permission mode, whatever the project itself allows. */
+const DENIED: Record<IClaudeRole, string[]> = {
+  chat: [],
+  builder: TASK_GIT,
+  reviewer: ["Edit", "Write", "NotebookEdit", ...TASK_GIT],
+};
 
 export interface IContentBlock {
   type: string;
@@ -45,13 +66,14 @@ interface IStreamEvent {
 export interface IClaudeOptions {
   prompt: string;
   cwd: string;
+  /** What Claude is there for, and so what it may do. */
+  role: IClaudeRole;
   /** Left out for a conversation nobody needs to see again. */
   session?: { id: string; isNew: boolean };
-  /** Refuses edits; used by the reviewer. */
-  readOnly?: boolean;
   env?: Record<string, string>;
   signal?: AbortSignal;
-  minutes?: number;
+  /** `null`: only the person ends it. */
+  minutes: number | null;
   onBlock?: (block: IContentBlock) => void;
 }
 
@@ -72,13 +94,16 @@ export const describeStep = ({ name = "Tool", input = {} }: IContentBlock, cwd: 
     .slice(0, STEP_LENGTH)}`;
 };
 
-const toArguments = ({ session, readOnly }: IClaudeOptions) => {
+const toArguments = ({ session, role }: IClaudeOptions) => {
+  const isReviewer = role === "reviewer";
   const args = ["-p", "--output-format", "stream-json", "--verbose"];
   if (session) args.push(session.isNew ? "--session-id" : "--resume", session.id);
   else args.push("--no-session-persistence");
-  args.push(...(readOnly ? READ_PERMISSIONS : workPermissions()));
+  args.push(...(isReviewer ? ["--permission-mode", "default"] : workPermissions()));
+  // The access token is in that file.
+  args.push("--disallowedTools", [...DENIED[role], toReadRule(dataFile("settings.json"))].join(","));
   // The project's own file: the folder of a task has it only after it was committed. A reviewer needs no servers.
-  if (readOnly) args.push("--strict-mcp-config");
+  if (isReviewer) args.push("--strict-mcp-config");
   else if (fs.existsSync(MCP_FILE)) args.push("--mcp-config", MCP_FILE);
   return args;
 };
@@ -94,7 +119,7 @@ export const askClaude = async (options: IClaudeOptions): Promise<string> => {
   if (!fs.existsSync(options.cwd)) throw new UserError(`The folder ${options.cwd} was removed.`);
   // There is more than one when Claude went on after something it had left running finished.
   const results: IStreamEvent[] = [];
-  const { code, errorOutput } = await start(toArguments(options), {
+  const { code, stderr } = await start(toArguments(options), {
     cwd: options.cwd,
     env: options.env,
     input: options.prompt,
@@ -112,7 +137,8 @@ export const askClaude = async (options: IClaudeOptions): Promise<string> => {
   const last = results.at(-1);
   if (code === 0 && last && !last.is_error) return results.map(({ result = "" }) => result).join("\n\n");
 
-  const message = (last?.result || errorOutput).trim().slice(-ERROR_LENGTH);
+  // An answer from before it broke down is no reason.
+  const message = ((last?.is_error && last.result) || stderr).trim().slice(-ERROR_LENGTH);
   const until = limitEndsAt(message);
   if (until) throw new UsageLimit(message, until);
   throw new UserError(`Claude stopped: ${message || "no reason was given"}`);

@@ -33,7 +33,7 @@ const Pages = () => {
         <Route path="/tasks/new" element={<NewTaskPage />} />
         <Route path="/tasks/:id" element={<TaskPage />} />
         <Route path="/chats" element={<ChatsPage />} />
-        <Route path="/chats/new" element={<ChatPage key="new" />} />
+        <Route path="/chats/new" element={<ChatPage />} />
         <Route path="/chats/:id" element={<ChatPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/tasks" replace />} />

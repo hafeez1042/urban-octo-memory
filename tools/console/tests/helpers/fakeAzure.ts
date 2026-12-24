@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -83,6 +84,7 @@ export const startFakeAzure = async (folder: string) => {
   let created = 0;
   let isEmpty = false;
   let delayMs = 0;
+  let elsewhere = "";
 
   const answerPullRequests = (response: ServerResponse, url: URL, body?: Record<string, unknown>) => {
     const source = String(body?.sourceRefName ?? url.searchParams.get("searchCriteria.sourceRefName"));
@@ -117,6 +119,7 @@ export const startFakeAzure = async (folder: string) => {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (request.headers.authorization !== AUTHORIZATION) response.writeHead(401).end();
+    else if (elsewhere) response.writeHead(302, { Location: elsewhere + request.url }).end();
     else if (url.pathname.includes("/_git/")) serveGit(request, response, folder, url);
     else void answerApi(request, response, url);
   });
@@ -128,6 +131,14 @@ export const startFakeAzure = async (folder: string) => {
     bodies,
     setEmpty: (value: boolean) => (isEmpty = value),
     setDelay: (ms: number) => (delayMs = ms),
+    /** Sends every request on to another address, until it is called without one. */
+    setRedirect: (address = "") => (elsewhere = address),
+    /** Lets every push fail with this message, until it is called without one. */
+    setRefusal: (message?: string) => {
+      const hook = path.join(repository, "hooks/pre-receive");
+      if (message) fs.writeFileSync(hook, `#!/bin/sh\necho "${message}"\nexit 1\n`, { mode: 0o755 });
+      else fs.rmSync(hook);
+    },
     /** As when somebody merges or abandons them. */
     closePullRequests: () => open.splice(0),
     close: () => server.close(),

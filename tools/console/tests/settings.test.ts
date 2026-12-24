@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { IMcpServer, IPlan, ISettings } from "../shared/types.ts";
+import type { IMcpServer, IPlan, ISettings, ITask } from "../shared/types.ts";
 import { startConsole, type IConsole } from "./helpers/startConsole.ts";
 
 let app: IConsole;
@@ -33,8 +33,35 @@ describe("settings", () => {
 
     await app.call("PATCH", "/settings", { checks: ["make test"] });
     expect((await read()).checks).toEqual(["make test"]);
+    // None at all: those of the project again.
     await app.call("PATCH", "/settings", { checks: [] });
+    expect((await read()).checks).toEqual(["pnpm run build", "pnpm run test", "pnpm run test:e2e:changed"]);
+    fs.rmSync(path.join(app.root, "pnpm-lock.yaml"));
+  });
+
+  it("read files that an editor on Windows has marked", async () => {
+    write("package.json", `\uFEFF${JSON.stringify({ scripts: { test: "x" } })}`);
+    expect((await read()).checks).toEqual(["npm run test"]);
+  });
+
+  it("test a task as it is in its own folder, whatever is being edited beside it", async () => {
+    const test = "node -e 0";
+    write("package.json", { scripts: { test } });
+    app.git("add", "package.json");
+    app.git("commit", "-qm", "tests");
+    const commandsOf = async (title: string) => {
+      const { body } = await app.call<ITask>("POST", "/tasks", { title, prompt: "" });
+      await app.waitFor(body.id, "done");
+      const { log } = await app.readTask(body.id);
+      return log.filter(({ kind }) => kind === "command").map(({ text }) => text);
+    };
+    write("package.json", { scripts: { test, lint: "not-there-yet" } });
+    expect(await commandsOf("While a script is being added")).toEqual(["npm run test"]);
+
+    write("package.json", "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n");
     expect((await read()).checks).toEqual([]);
+    expect(await commandsOf("Halfway a merge")).toEqual(["npm run test"]);
+    app.git("checkout", "-q", "package.json");
   });
 });
 
@@ -94,7 +121,7 @@ describe("MCP servers", () => {
     write(".mcp.json", { mcpServers: { "my docs": { command: "node" } } });
     const { body } = await app.call<{ id: string }>("POST", "/tasks", { title: "Read the docs", prompt: "" });
     await app.waitFor(body.id, "done");
-    const [build, review] = app.claudeCalls();
+    const [build, review] = app.claudeCalls().slice(-2);
     expect(build?.args[build.args.indexOf("--allowedTools") + 1]).toContain("mcp__my_docs");
     expect(build?.args[build.args.indexOf("--mcp-config") + 1]).toBe(file());
     expect(review?.args.filter((arg) => arg.includes("mcp"))).toEqual(["--strict-mcp-config"]);

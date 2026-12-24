@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -9,11 +10,17 @@ const INSTALL = "npm ci --prefer-offline";
 let app: IConsole;
 /** While this file is there, installing packages takes forever. */
 let brake: string;
+/** And while this one is there, it fails. */
+let damage: string;
 beforeAll(async () => {
   app = await startConsole(({ root }) => {
     brake = path.join(path.dirname(root), "brake");
-    const wait = `while (require("fs").existsSync(${JSON.stringify(brake)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)`;
-    fs.writeFileSync(path.join(root, "wait.cjs"), wait);
+    damage = path.join(path.dirname(root), "damage");
+    const script = `
+      const { existsSync } = require("fs");
+      while (existsSync(${JSON.stringify(brake)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      if (existsSync(${JSON.stringify(damage)})) throw new Error("No such package");`;
+    fs.writeFileSync(path.join(root, "wait.cjs"), script);
     const project = { name: "app", version: "1.0.0" };
     fs.writeFileSync(
       path.join(root, "package.json"),
@@ -80,6 +87,37 @@ describe("the folder of a task", () => {
     expect((await commandsOf(id)).filter((command) => command === INSTALL)).toHaveLength(2);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "is made again when everything was killed halfway, and can also be deleted then",
+    async () => {
+      fs.writeFileSync(path.join(app.root, ".gitattributes"), "*.big filter=slow\n");
+      fs.writeFileSync(path.join(app.root, "a.big"), "x\n");
+      app.git("config", "filter.slow.clean", "cat");
+      app.git("config", "filter.slow.smudge", "sleep 60; cat");
+      app.git("add", "-A");
+      app.git("commit", "-qm", "big file");
+      const { id, worktree } = await create("Power failure");
+      await waitUntil("git makes the folder", () => fs.existsSync(`${worktree}.new`));
+      const processes = execSync("ps -A -o pid=,args=", { encoding: "utf8" }).split("\n");
+      const pids = processes
+        .filter((line) => line.includes(`${worktree}.new`))
+        .map((line) => parseInt(line, 10));
+      expect(pids).not.toEqual([]);
+      await app.close("SIGKILL");
+      for (const pid of pids) process.kill(pid, "SIGKILL");
+      app.git("config", "filter.slow.smudge", "cat");
+      expect(known()).toContain(`${id}.new\nHEAD`);
+
+      await app.open();
+      await app.waitFor(id, "needs_you");
+      await act(id, "resume");
+      await app.waitFor(id, "done");
+      expect(known()).not.toContain(`${id}.new`);
+      expect((await remove(id)).status).toBe(200);
+      expect(known()).not.toContain(id);
+    },
+  );
+
   it("is not shared by tasks with the same title", async () => {
     const [first, second] = [await create("Same"), await create("Same")];
     expect(second.worktree).not.toBe(first.worktree);
@@ -105,6 +143,20 @@ describe("the packages of a task", () => {
       "test:passed",
     ]);
     expect(await commandsOf(id)).toEqual([INSTALL, INSTALL, "node -e 0"]);
+  });
+
+  it("are needed: without them nothing starts, and the page says why", async () => {
+    fs.writeFileSync(damage, "");
+    const { id, worktree } = await create("Broken registry");
+    const task = await app.waitFor(id, "needs_you");
+    expect(task.blocker?.message).toBe("Installing the packages failed.");
+    expect(task.runs.map((run) => `${run.stage}:${run.status}`)).toEqual(["build:failed"]);
+    expect((await app.readTask(id)).log.at(-1)).toMatchObject({ kind: "output" });
+    expect((await app.readTask(id)).log.at(-1)?.text).toContain("No such package");
+    expect(app.claudeCalls().some((call) => call.cwd === worktree)).toBe(false);
+    fs.rmSync(damage);
+    await act(id, "resume");
+    await app.waitFor(id, "done");
   });
 });
 

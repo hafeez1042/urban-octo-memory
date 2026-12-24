@@ -87,6 +87,28 @@ test("a new answer is followed, but not while the person reads further up", asyn
   await expect(page.getByText("One", { exact: true }).first()).toBeInViewport();
 });
 
+test("what is typed while a new chat gets its address is kept", async ({ page }) => {
+  await page.route("**/api/chats", async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  const field = page.getByLabel("Message Claude");
+  await page.goto("/chats");
+  await page.getByRole("link", { name: "New chat" }).click();
+  await field.fill("Hello");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("And one more thing");
+  await expect(page).toHaveURL(/\/chats\/[\w-]{36}$/);
+  await expect(page.getByText("Answer to Hello")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("And one more thing");
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Chats" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByText("Answer to Hello")).toBeVisible();
+});
+
 test("what is typed while Claude answers is kept", async ({ page, app }) => {
   const field = page.getByLabel("Message Claude");
   await page.goto("/chats/new");

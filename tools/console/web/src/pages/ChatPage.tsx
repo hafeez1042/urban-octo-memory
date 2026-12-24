@@ -1,7 +1,8 @@
 import { DataState } from "@ui/patterns/DataState";
 import { PageHeader } from "@ui/patterns/PageHeader";
 import { Button } from "@ui/primitives/button";
-import { useNavigate, useParams } from "react-router";
+import { useState } from "react";
+import { useParams } from "react-router";
 import { useSendMessage, useStopChat } from "../api/mutations";
 import { useChat } from "../api/queries";
 import { Composer } from "../components/Composer";
@@ -17,14 +18,19 @@ const StopButton = ({ id }: { id: string }) => {
 };
 
 export const ChatPage = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
+  const { id: opened } = useParams();
+  /** A new chat gets its id with the first message. */
+  const [started, setStarted] = useState<string>();
+  const id = opened ?? started;
   const { data: chat, isLoading, error, refetch } = useChat(id);
   const send = useSendMessage(id);
 
   const submit = async (text: string) => {
-    const { id: chatId } = await send.mutateAsync(text);
-    if (!id) await navigate(`/chats/${chatId}`, { replace: true });
+    const { id: sentTo } = await send.mutateAsync(text);
+    if (id) return;
+    setStarted(sentTo);
+    // Past the router, which would open the page afresh, without what is being typed by now.
+    window.history.replaceState(window.history.state, "", `/chats/${sentTo}`);
   };
 
   return (
@@ -37,16 +43,18 @@ export const ChatPage = () => {
       />
       <DataState isLoading={isLoading} error={chat ? null : error} onRetry={() => void refetch()}>
         {chat && <Conversation chat={chat} />}
+      </DataState>
+      {(chat || !error) && (
         <div className="sticky bottom-0 mt-auto bg-background pt-2 pb-6">
           <Composer
             label="Message Claude"
             submitLabel="Send"
-            isPending={send.isPending || chat?.isRunning === true}
+            isPending={send.isPending || isLoading || chat?.isRunning === true}
             startsFocused
             onSubmit={submit}
           />
         </div>
-      </DataState>
+      )}
     </div>
   );
 };

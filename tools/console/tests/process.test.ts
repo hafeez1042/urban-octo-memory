@@ -3,12 +3,13 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { run, stopAll } from "../server/process.ts";
+import { run, stopAll, type IRunOptions } from "../server/process.ts";
 import { freePort, isAlive, sleep, waitUntil } from "./helpers/startConsole.ts";
 
 const IS_WINDOWS = process.platform === "win32";
-const cwd = os.tmpdir();
-const node = (script: string, options = {}) => run(process.execPath, ["-e", script], { cwd, ...options });
+const PLACE = { cwd: os.tmpdir(), minutes: null };
+const node = (script: string, options: Partial<IRunOptions> = {}) =>
+  run(process.execPath, ["-e", script], { ...PLACE, ...options });
 
 /** Starts another program that shares its output, prints its number, and then does `next`. */
 const withChild = (next: string) => `
@@ -22,6 +23,8 @@ describe("running a program", () => {
     expect(result.code).toBe(3);
     expect(result.output).toContain("out");
     expect(result.output).toContain("err");
+    expect(result.stdout).toBe("out");
+    expect(result.stderr).toBe("err");
   });
 
   it("passes on the input and the environment", async () => {
@@ -43,14 +46,14 @@ describe("running a program", () => {
       process.stdout.write("on");
       setTimeout(() => process.stderr.write("warning\\n"), 100);
       setTimeout(() => process.stdout.write("e\\n"), 200);`;
-    const { output, errorOutput } = await node(script, { onLine: (line: string) => lines.push(line) });
+    const { output, stderr } = await node(script, { onLine: (line: string) => lines.push(line) });
     expect(lines).toEqual(["one"]);
-    expect(errorOutput).toBe("warning\n");
+    expect(stderr).toBe("warning\n");
     expect(output).toBe("onwarning\ne\n");
   });
 
   it("fails when the program does not exist", async () => {
-    await expect(run("no-such-program", [], { cwd })).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(run("no-such-program", [], PLACE)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("does not wait for something left running in the background, and ends it", async () => {
@@ -58,6 +61,28 @@ describe("running a program", () => {
     expect(code).toBe(0);
     if (!IS_WINDOWS) await waitUntil("it ended", () => !isAlive(Number(output)));
   }, 10_000);
+
+  /** As many test commands do: a server in the background with its output in a file, then the tests. */
+  it.skipIf(IS_WINDOWS).each([
+    ["when the tests are over", "exit 1", false],
+    ["when they are stopped", "sleep 1000", true],
+  ])(
+    "ends a server that writes nowhere, %s",
+    async (_, tests, isStopped) => {
+      const controller = new AbortController();
+      let pid = 0;
+      const command = `sleep 1000 > /dev/null 2>&1 & echo $!; sleep 1; ${tests}`;
+      const onLine = (line: string) => {
+        pid = Number(line);
+        if (isStopped) controller.abort(new Error("Stopped"));
+      };
+      const running = run(command, [], { ...PLACE, shell: true, signal: controller.signal, onLine });
+      if (isStopped) await expect(running).rejects.toThrow("Stopped");
+      else expect((await running).code).toBe(1);
+      await waitUntil("the server has ended", () => !isAlive(pid));
+    },
+    10_000,
+  );
 
   it("ends everything the program started when it is stopped", async () => {
     const controller = new AbortController();
@@ -146,7 +171,11 @@ describe("running a program", () => {
 
     const controller = new AbortController();
     const cli = path.join(path.dirname(createRequire(import.meta.url).resolve("@playwright/test")), "cli.js");
-    const running = run(process.execPath, [cli, "test"], { cwd: folder, signal: controller.signal });
+    const running = run(process.execPath, [cli, "test"], {
+      ...PLACE,
+      cwd: folder,
+      signal: controller.signal,
+    });
     const stopped = expect(running).rejects.toThrow("Stopped");
     await waitUntil("the server answers", isServing);
     controller.abort(new Error("Stopped"));
@@ -161,7 +190,8 @@ describe("running a program", () => {
     );
   }, 10_000);
 
-  it("ends everything on closing, without reporting a result", async () => {
+  it("ends everything on closing, reports no result, and starts nothing more", async () => {
+    const file = path.join(os.tmpdir(), `started-${process.pid}`);
     let isReported = false;
     let pid = 0;
     const script = "console.log(process.pid);setInterval(() => {}, 1000)";
@@ -170,8 +200,9 @@ describe("running a program", () => {
     while (pid === 0) await sleep(20);
     await stopAll();
     expect(isAlive(pid)).toBe(false);
-    node("0").then(report, report);
-    await sleep(300);
+    node('require("fs").writeFileSync(process.env.FILE, "")', { env: { FILE: file } }).then(report, report);
+    await sleep(500);
     expect(isReported).toBe(false);
+    expect(fs.existsSync(file)).toBe(false);
   }, 10_000);
 });

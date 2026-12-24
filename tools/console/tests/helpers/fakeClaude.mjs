@@ -66,6 +66,8 @@ const message = { role: "assistant", content: [step, { type: "text", text }] };
 emit({ type: "assistant", message });
 record({ type: "assistant", message });
 emit({ type: "result", is_error: false, result: text });
+// The computer ran out of memory, after a first answer.
+if (prompt.includes("be cut off")) process.kill(process.pid, "SIGKILL");
 // Something it had left running finished, so it went on.
 if (prompt.includes("in two parts"))
   emit({ type: "result", is_error: false, result: "The other command finished too." });

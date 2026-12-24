@@ -53,7 +53,7 @@ export interface ILogEntry {
   at: string;
   /** Position in `ITask.runs`. */
   run: number;
-  /** Who or what is speaking: the person, Claude, a step Claude took, a test command, or its output. */
+  /** Who or what is speaking: the person, Claude, a step that was taken, a test command, or its output. */
   kind: "you" | "text" | "step" | "command" | "output";
   text: string;
 }

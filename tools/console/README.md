@@ -22,9 +22,12 @@ use the same one. While this repository is private, you need to be signed in to 
 | What | Where |
 |---|---|
 | Rules Claude follows | the project's `CLAUDE.md` |
-| Test commands | found in the project's `package.json` (build, lint, types, tests); change them in Settings |
+| Test commands | those in the project's `package.json` (build, lint, types, tests), unless you choose others in Settings |
 | Tasks, logs, settings, the access token | `.pm/console/` in the project, which git ignores |
 | The folder of each task | `<project>-worktrees/`, next to the project |
+
+Tasks are built and reviewed side by side, and tested one after the other. Each has ten ports of its own, from
+`E2E_PORT`. The project's git hooks run with every commit; what they refuse, Claude fixes.
 
 ## Change it
 
