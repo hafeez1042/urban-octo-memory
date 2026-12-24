@@ -48,7 +48,10 @@ beforeAll(async () => {
 });
 
 describe("every route", () => {
-  const refusalsOf = async (exceptions: string[], send: (route: IRoute) => PromiseLike<{ status: number }>) => {
+  const refusalsOf = async (
+    exceptions: string[],
+    send: (route: IRoute) => PromiseLike<{ status: number }>,
+  ) => {
     const results: Record<string, number> = {};
     for (const route of all) {
       const name = `${route.method} ${route.path}`;
@@ -59,11 +62,15 @@ describe("every route", () => {
 
   it("is found by this test, also below another router", () => {
     const names = all.map(({ method, path }) => `${method} ${path}`);
-    expect(names).toEqual(expect.arrayContaining([...FOR_EVERYONE, ...FOR_EVERYONE_SIGNED_IN, "get /audit-logs"]));
+    expect(names).toEqual(
+      expect.arrayContaining([...FOR_EVERYONE, ...FOR_EVERYONE_SIGNED_IN, "get /audit-logs"]),
+    );
   });
 
   it("refuses a call without a sign-in", async () => {
-    const results = await refusalsOf(FOR_EVERYONE, ({ method, path }) => request(app)[method](`/api/v1${path}`));
+    const results = await refusalsOf(FOR_EVERYONE, ({ method, path }) =>
+      request(app)[method](`/api/v1${path}`),
+    );
     expect(results).toEqual(Object.fromEntries(Object.keys(results).map((name) => [name, 401])));
   });
 
@@ -83,7 +90,10 @@ describe("every route", () => {
 
 describe("the permission check", () => {
   const [first, second] = [PermissionEnum.AUDIT_LOG_READ, "other.write" as PermissionEnum];
-  const check = async (requirement: Parameters<typeof authorizationMiddleware>[0], permissions?: PermissionEnum[]) => {
+  const check = async (
+    requirement: Parameters<typeof authorizationMiddleware>[0],
+    permissions?: PermissionEnum[],
+  ) => {
     const next = vi.fn();
     const call = async () =>
       authorizationMiddleware(requirement)({ method: "GET", originalUrl: "/x" } as never, {} as never, next);
@@ -107,11 +117,14 @@ describe("the permission check", () => {
     expect(await check([] as never, [first])).toBe("forbidden");
   });
 
-  it.each([false, undefined, null, 1, "yes", {}])("takes only true from a condition, not %j", async (answer) => {
-    expect(await check(() => answer as boolean, [first])).toBe("forbidden");
-    expect(await check(async () => answer as boolean, [first])).toBe("forbidden");
-    expect(await check(async () => true, [first])).toBe("allowed");
-  });
+  it.each([false, undefined, null, 1, "yes", {}])(
+    "takes only true from a condition, not %j",
+    async (answer) => {
+      expect(await check(() => answer as boolean, [first])).toBe("forbidden");
+      expect(await check(async () => answer as boolean, [first])).toBe("forbidden");
+      expect(await check(async () => true, [first])).toBe("allowed");
+    },
+  );
 
   it("asks for a sign-in when there is nobody", async () => {
     expect(await check([first])).toBe("not_authorized");
@@ -121,7 +134,8 @@ describe("the permission check", () => {
 
 describe("roles", () => {
   it("give exactly these permissions", async () => {
-    const permissionsOf = async (role: string) => (await signInAs(role, role).get("/me")).body.data.permissions.sort();
+    const permissionsOf = async (role: string) =>
+      (await signInAs(role, role).get("/me")).body.data.permissions.sort();
     expect(await permissionsOf(UserRoleEnum.ADMIN)).toEqual(Object.values(PermissionEnum).sort());
     for (const role of [UserRoleEnum.MEMBER, UserRoleEnum.VIEWER]) {
       expect(await permissionsOf(role)).toEqual([...ROLE_PERMISSIONS[role]].sort());

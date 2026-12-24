@@ -8,7 +8,8 @@ import { logger } from "../helpers/logger";
 type IRequirement = [PermissionEnum, ...PermissionEnum[]] | ((req: Request) => boolean | Promise<boolean>);
 
 /** Requires every listed permission, or a predicate that returns true. Denies by default. */
-export const authorizationMiddleware = (requirement: IRequirement): RequestHandler =>
+export const authorizationMiddleware =
+  (requirement: IRequirement): RequestHandler =>
   async (req, _res, next) => {
     if (!requestContext.actor()) throw new NotAuthorizedError();
 

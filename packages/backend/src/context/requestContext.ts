@@ -24,10 +24,7 @@ const current = () => storage.getStore();
 
 export const requestContext = {
   run: <R>(context: Partial<IRequestContext>, fn: () => R): R =>
-    storage.run(
-      { requestId: randomUUID(), channel: ActionChannelEnum.SYSTEM, ...current(), ...context },
-      fn,
-    ),
+    storage.run({ requestId: randomUUID(), channel: ActionChannelEnum.SYSTEM, ...current(), ...context }, fn),
   requestId: () => current()?.requestId,
   channel: () => current()?.channel ?? ActionChannelEnum.SYSTEM,
   actor: () => current()?.actor,

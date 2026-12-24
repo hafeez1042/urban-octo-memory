@@ -2,7 +2,11 @@ import type { ICreateExampleTask, IUpdateExampleTask } from "@repo/types/src/con
 import type { IExampleTask } from "@repo/types/src/schema/exampleTask";
 import { AbstractService } from "@/lib/AbstractService";
 
-export class ExampleTaskService extends AbstractService<IExampleTask, ICreateExampleTask, IUpdateExampleTask> {
+export class ExampleTaskService extends AbstractService<
+  IExampleTask,
+  ICreateExampleTask,
+  IUpdateExampleTask
+> {
   constructor() {
     super("/example-tasks");
   }

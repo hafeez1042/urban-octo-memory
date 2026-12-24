@@ -30,10 +30,13 @@ describe("the log", () => {
     expect(logs.text()).not.toContain("private");
   });
 
-  it.each(["a b", "<script>", "x".repeat(65), "ä"])("takes no odd request id such as %s", async (requestId) => {
-    const response = await request(app).get("/api/v1/health").set("X-Request-Id", encodeURI(requestId));
-    expect(response.headers["x-request-id"]).toMatch(/^[\da-f-]{36}$/);
-  });
+  it.each(["a b", "<script>", "x".repeat(65), "ä"])(
+    "takes no odd request id such as %s",
+    async (requestId) => {
+      const response = await request(app).get("/api/v1/health").set("X-Request-Id", encodeURI(requestId));
+      expect(response.headers["x-request-id"]).toMatch(/^[\da-f-]{36}$/);
+    },
+  );
 
   it("keeps the request id a proxy has given", async () => {
     const response = await request(app).get("/api/v1/health").set("X-Request-Id", "gateway-7");
@@ -58,7 +61,9 @@ describe("the log", () => {
       attempts: [{ password: "s3cret" }, { apiKey: "s3cret", api_key: "s3cret" }],
       refreshToken: "s3cret",
       url: "postgres://app:s3cret@db/app",
-      error: new Error("cannot reach postgres://app:s3cret@db", { cause: new Error("redis://:s3cret@cache") }),
+      error: new Error("cannot reach postgres://app:s3cret@db", {
+        cause: new Error("redis://:s3cret@cache"),
+      }),
     });
     expect(logs.text()).not.toContain("s3cret");
     expect(logs.entries()[0]).toMatchObject({

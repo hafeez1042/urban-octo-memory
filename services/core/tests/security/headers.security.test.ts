@@ -6,7 +6,11 @@ const OWN_ORIGIN = "http://localhost:3021";
 const preflight = (origin: string) =>
   request(app)
     .options("/api/v1/me")
-    .set({ Origin: origin, "Access-Control-Request-Method": "PATCH", "Access-Control-Request-Headers": "authorization" });
+    .set({
+      Origin: origin,
+      "Access-Control-Request-Method": "PATCH",
+      "Access-Control-Request-Headers": "authorization",
+    });
 
 describe("response headers", () => {
   it("are safe on success, on refusal and on a missing address", async () => {
@@ -35,7 +39,10 @@ describe("response headers", () => {
     expect(own.headers["access-control-expose-headers"]).toContain("X-Request-Id");
 
     for (const origin of ["https://evil.example", `${OWN_ORIGIN}.evil.example`, "null"]) {
-      for (const response of [await request(app).get("/api/v1/health").set("Origin", origin), await preflight(origin)]) {
+      for (const response of [
+        await request(app).get("/api/v1/health").set("Origin", origin),
+        await preflight(origin),
+      ]) {
         // A browser hands the answer over only when this names the page's own origin.
         expect(response.headers["access-control-allow-origin"]).toBe(OWN_ORIGIN);
         expect(response.headers).not.toHaveProperty("access-control-allow-credentials");

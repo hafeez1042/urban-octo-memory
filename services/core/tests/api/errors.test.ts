@@ -92,7 +92,10 @@ describe("the database", () => {
     ["finds a number too big", "22003", 400],
     ["does not know the column", "42703", 500],
   ])("%s", async (_name, code, status) => {
-    const error = Object.assign(new Error("driver text"), { name: "SequelizeDatabaseError", original: { code } });
+    const error = Object.assign(new Error("driver text"), {
+      name: "SequelizeDatabaseError",
+      original: { code },
+    });
     const response = await failWith(error);
     expect(response.status).toBe(status);
     expect(JSON.stringify(response.body)).not.toContain("driver text");
@@ -147,14 +150,17 @@ describe("a bad request", () => {
     expect(JSON.stringify(response.body).length).toBeLessThan(200_000);
   });
 
-  it.each(["constructor", "__proto__", "toString"])("with a field named %s is refused like any other", async (name) => {
-    const response = await alice
-      .post("/notes")
-      .set("Content-Type", "application/json")
-      .send(`{"title":"x","${name}":{"polluted":true}}`);
-    expect(response.status).toBe(422);
-    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
-  });
+  it.each(["constructor", "__proto__", "toString"])(
+    "with a field named %s is refused like any other",
+    async (name) => {
+      const response = await alice
+        .post("/notes")
+        .set("Content-Type", "application/json")
+        .send(`{"title":"x","${name}":{"polluted":true}}`);
+      expect(response.status).toBe(422);
+      expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+    },
+  );
 
   it("does not write its body into the log", async () => {
     const send = (body: string) => alice.post("/notes").set("Content-Type", "application/json").send(body);

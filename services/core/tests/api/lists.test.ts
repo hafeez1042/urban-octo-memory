@@ -21,8 +21,23 @@ describe("filters", () => {
 
   beforeEach(async () => {
     await Note.bulkCreate([
-      { id: parentId, title: "Alpha", pages: 1, price: "10.50", is_public: true, due_on: "2026-01-01", created_at: at(1) },
-      { title: "beta", pages: 2, price: "20.00", due_on: "2026-02-01", parent_id: parentId, created_at: at(2) },
+      {
+        id: parentId,
+        title: "Alpha",
+        pages: 1,
+        price: "10.50",
+        is_public: true,
+        due_on: "2026-01-01",
+        created_at: at(1),
+      },
+      {
+        title: "beta",
+        pages: 2,
+        price: "20.00",
+        due_on: "2026-02-01",
+        parent_id: parentId,
+        created_at: at(2),
+      },
       { title: "Gamma 100%", pages: 3, price: null, due_on: null, created_at: at(3) },
     ]);
   });
@@ -49,7 +64,11 @@ describe("filters", () => {
     ["day", { due_on: { gte: "2026-01-15" } }, ["beta"]],
     ["moment, other time zone", { created_at: { gt: "2026-01-01T14:01:30+02:00" } }, ["beta", "Gamma 100%"]],
     ["range", { pages: { gt: 1, lt: 3 } }, ["beta"]],
-    ["two fields", { pages: { gte: 1 }, title: { contains: "a" }, is_public: { eq: false } }, ["beta", "Gamma 100%"]],
+    [
+      "two fields",
+      { pages: { gte: 1 }, title: { contains: "a" }, is_public: { eq: false } },
+      ["beta", "Gamma 100%"],
+    ],
   ])("%s", async (_name, filter, expected) => {
     expect(await titles({ filter, orderBy: "created_at" })).toEqual(expected);
   });
@@ -112,7 +131,11 @@ describe("offset pages", () => {
   });
 
   it("counts what the filter found, not what the page shows", async () => {
-    const response = await admin.list("/notes", { filter: { title: { in: ["a", "b", "c"] } }, limit: 1, skip: 2 });
+    const response = await admin.list("/notes", {
+      filter: { title: { in: ["a", "b", "c"] } },
+      limit: 1,
+      skip: 2,
+    });
     expect(response.body.data).toHaveLength(1);
     expect(response.body.meta).toEqual({ total: 3, limit: 1, skip: 2 });
   });
@@ -143,7 +166,9 @@ describe("cursor pages", () => {
   };
 
   it("walks rows of the same moment without losing or repeating one", async () => {
-    await Note.bulkCreate(Array.from({ length: 7 }, (_, index) => ({ title: `n${index}`, created_at: at(1) })));
+    await Note.bulkCreate(
+      Array.from({ length: 7 }, (_, index) => ({ title: `n${index}`, created_at: at(1) })),
+    );
     const pages = await walk(admin, { limit: 2 });
     expect(pages.map((page) => page.length)).toEqual([2, 2, 2, 1]);
     expect(pages.flat().sort()).toEqual(["n0", "n1", "n2", "n3", "n4", "n5", "n6"]);
@@ -151,7 +176,10 @@ describe("cursor pages", () => {
 
   it("ends without a cursor when the last page is exactly full", async () => {
     await Note.bulkCreate([1, 2, 3, 4].map((minute) => ({ title: `n${minute}`, created_at: at(minute) })));
-    expect(await walk(admin, { limit: 2 })).toEqual([["n4", "n3"], ["n2", "n1"]]);
+    expect(await walk(admin, { limit: 2 })).toEqual([
+      ["n4", "n3"],
+      ["n2", "n1"],
+    ]);
   });
 
   it("keeps the filter, the search and the scope on every page", async () => {

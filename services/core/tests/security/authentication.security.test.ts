@@ -12,16 +12,22 @@ import { recordStatements } from "../helpers/statements";
 const logs = useLogs();
 
 describe("sign-in is required", () => {
-  it.each(["", "Bearer", "Bearer nope", "Basic abc", "Bearer e30", "Bearer a b"])("refuses %j", async (header) => {
-    const response = await request(app).get("/api/v1/me").set("Authorization", header);
-    expect(response.status).toBe(401);
-    expect(response.body.data).toBeUndefined();
-  });
+  it.each(["", "Bearer", "Bearer nope", "Basic abc", "Bearer e30", "Bearer a b"])(
+    "refuses %j",
+    async (header) => {
+      const response = await request(app).get("/api/v1/me").set("Authorization", header);
+      expect(response.status).toBe(401);
+      expect(response.body.data).toBeUndefined();
+    },
+  );
 
   it("keeps health probes as the only routes above authentication", () => {
     const stack = routes.stack as { route?: { path: string } }[];
     const firstGuard = stack.findIndex((layer) => !layer.route);
-    expect(stack.slice(0, firstGuard).map((layer) => layer.route?.path)).toEqual(["/health", "/health/ready"]);
+    expect(stack.slice(0, firstGuard).map((layer) => layer.route?.path)).toEqual([
+      "/health",
+      "/health/ready",
+    ]);
   });
 
   it("looks at the token before it reads the body", async () => {
@@ -45,7 +51,9 @@ describe("accounts", () => {
     expect(response.status).toBe(403);
     expect(response.body.data).toBeUndefined();
     expect((await User.findByPk(id))?.get("role")).toBe(UserRoleEnum.MEMBER);
-    expect(logs.entries()).toContainEqual(expect.objectContaining({ message: "Disabled user refused", userId: id }));
+    expect(logs.entries()).toContainEqual(
+      expect.objectContaining({ message: "Disabled user refused", userId: id }),
+    );
   });
 
   it("does not bring a removed user back", async () => {
@@ -72,7 +80,12 @@ describe("accounts", () => {
   });
 
   it("uses the highest of several roles", async () => {
-    const principal = { externalId: "x", email: "x@example.com", name: "X", roles: ["viewer", "ADMIN", "member"] };
+    const principal = {
+      externalId: "x",
+      email: "x@example.com",
+      name: "X",
+      roles: ["viewer", "ADMIN", "member"],
+    };
     const token = Buffer.from(JSON.stringify(principal)).toString("base64url");
     const response = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${token}`);
     expect(response.body.data.role).toBe(UserRoleEnum.ADMIN);

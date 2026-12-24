@@ -47,7 +47,9 @@ describe("configuration", () => {
   );
 
   it("stops production with the development sign-in, whatever else is set", () => {
-    expect(problemsOf({ ...PRODUCTION, AUTH_MODE: "dev" })).toContain("AUTH_MODE: dev is refused in production");
+    expect(problemsOf({ ...PRODUCTION, AUTH_MODE: "dev" })).toContain(
+      "AUTH_MODE: dev is refused in production",
+    );
   });
 
   it("uses Microsoft Entra ID unless told otherwise", () => {
@@ -73,7 +75,12 @@ describe("configuration", () => {
   });
 
   it("lists every problem at once and never prints a value", () => {
-    const message = problemsOf({ ...LOCAL, DATABASE_URL: "mysql://app:hunter2@db", PORT: "x", CORS_ORIGIN: "y" });
+    const message = problemsOf({
+      ...LOCAL,
+      DATABASE_URL: "mysql://app:hunter2@db",
+      PORT: "x",
+      CORS_ORIGIN: "y",
+    });
     for (const name of ["PORT", "DATABASE_URL", "CORS_ORIGIN"]) expect(message).toContain(`${name}:`);
     expect(message).not.toContain("hunter2");
   });

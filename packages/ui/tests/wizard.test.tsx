@@ -6,7 +6,11 @@ vi.stubGlobal("scrollTo", vi.fn());
 
 type IValidate = () => boolean | Promise<boolean>;
 
-const setup = ({ validate, confirm, isPending = false }: { validate?: IValidate; confirm?: IValidate; isPending?: boolean } = {}) => {
+const setup = ({
+  validate,
+  confirm,
+  isPending = false,
+}: { validate?: IValidate; confirm?: IValidate; isPending?: boolean } = {}) => {
   const handlers = { onFinish: vi.fn(), onCancel: vi.fn() };
   const props: IWizardProps = {
     steps: [
@@ -25,7 +29,8 @@ const setup = ({ validate, confirm, isPending = false }: { validate?: IValidate;
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 /** `count` is the second click for the browser when someone double-clicks. */
 const click = (name: string | RegExp, count = 1) => fireEvent.click(button(name), { detail: count });
-const isAt = (title: string) => waitFor(() => expect(screen.getByRole("heading", { name: title })).toBeDefined());
+const isAt = (title: string) =>
+  waitFor(() => expect(screen.getByRole("heading", { name: title })).toBeDefined());
 
 describe("Wizard", () => {
   it("moves forward, back, and finishes only on the last step", async () => {

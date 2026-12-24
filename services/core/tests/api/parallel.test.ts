@@ -16,7 +16,10 @@ const countWaiting = async () => {
 /** Holds the record until every request waits for it, so they really meet. */
 const sendTogether = async <R>(id: string, requests: (() => PromiseLike<R>)[]) => {
   const lock = await sequelize.transaction();
-  await sequelize.query("SELECT 1 FROM test_notes WHERE id = $1 FOR UPDATE", { bind: [id], transaction: lock });
+  await sequelize.query("SELECT 1 FROM test_notes WHERE id = $1 FOR UPDATE", {
+    bind: [id],
+    transaction: lock,
+  });
   const answers = Promise.all(requests.map((send) => Promise.resolve(send())));
   await expect.poll(countWaiting, { timeout: 5000 }).toBe(requests.length);
   await lock.commit();
@@ -26,7 +29,8 @@ const sendTogether = async <R>(id: string, requests: (() => PromiseLike<R>)[]) =
 /** The in-memory database has one connection. CI repeats all API tests on a real server, and then these run too. */
 describe.runIf(process.env.TEST_DATABASE_URL)("requests at the same moment", () => {
   useNotes();
-  const addNote = async () => (await alice.post("/notes").send({ title: "One", pages: 1 })).body.data.id as string;
+  const addNote = async () =>
+    (await alice.post("/notes").send({ title: "One", pages: 1 })).body.data.id as string;
   const auditOf = async (id: string, event: string) => {
     const filter = { entity_id: { eq: id }, event: { eq: event } };
     return (await admin.list("/audit-logs", { filter })).body.data as { changed: string[] }[];

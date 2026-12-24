@@ -32,7 +32,11 @@ const envSchema = z
       }
     }
     if (value.AUTH_MODE === "entra" && !(value.ENTRA_TENANT_ID && value.ENTRA_AUDIENCE)) {
-      context.addIssue({ code: "custom", path: ["ENTRA_TENANT_ID"], message: "required with ENTRA_AUDIENCE" });
+      context.addIssue({
+        code: "custom",
+        path: ["ENTRA_TENANT_ID"],
+        message: "required with ENTRA_AUDIENCE",
+      });
     }
   })
   .transform((value) => ({

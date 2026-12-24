@@ -15,7 +15,10 @@ const addNote = (title: string) => alice.post("/notes").send({ title });
 describe("audit log", () => {
   it("records who changed what in which request, without the values", async () => {
     const { id } = (await addNote("Private")).body.data;
-    await alice.patch(`/notes/${id}`).set("X-Request-Id", "trace-7").send({ title: "Private 2", pages: null });
+    await alice
+      .patch(`/notes/${id}`)
+      .set("X-Request-Id", "trace-7")
+      .send({ title: "Private 2", pages: null });
     await admin.delete(`/notes/${id}`);
     const aliceId = (await alice.get("/me")).body.data.id;
 

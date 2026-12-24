@@ -34,7 +34,12 @@ describe("writing", () => {
   });
 
   it("ignores system fields, even from our own code", async () => {
-    const forged = { id: MISSING_ID, created_by: MISSING_ID, deleted_at: new Date(), created_at: new Date(0) };
+    const forged = {
+      id: MISSING_ID,
+      created_by: MISSING_ID,
+      deleted_at: new Date(),
+      created_at: new Date(0),
+    };
     const note = await noteService.create({ title: "x", ...forged });
     expect(note.id).not.toBe(MISSING_ID);
     expect(note).toMatchObject({ created_by: null, deleted_at: null });
@@ -44,7 +49,12 @@ describe("writing", () => {
     await requestContext.run({ actor: { role: UserRoleEnum.ADMIN } as never }, async () => {
       const { item, changed } = await noteRepository.update(saved.id, { ...forged, title: "z" });
       expect(changed).toEqual(["title"]);
-      expect(item).toMatchObject({ id: saved.id, title: "z", deleted_at: null, created_at: saved.created_at });
+      expect(item).toMatchObject({
+        id: saved.id,
+        title: "z",
+        deleted_at: null,
+        created_at: saved.created_at,
+      });
     });
   });
 

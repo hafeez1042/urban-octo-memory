@@ -52,7 +52,8 @@ describe("rate limit", () => {
 
   it("behind one proxy counts by the address the proxy saw, without its port", async () => {
     const app = await startLimited(1);
-    const from = (forwardedFor: string) => request(app).get("/api/v1/me").set("X-Forwarded-For", forwardedFor);
+    const from = (forwardedFor: string) =>
+      request(app).get("/api/v1/me").set("X-Forwarded-For", forwardedFor);
     const send = (index: number) => from(`6.6.6.${index}, 203.0.113.9:${40_000 + index}`);
     expect(await countAllowed(ADDRESS_LIMIT + 3, send)).toBe(ADDRESS_LIMIT);
     expect((await from("203.0.113.10")).status).toBe(401);

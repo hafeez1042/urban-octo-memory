@@ -38,8 +38,7 @@ export class EntraTokenVerifier implements ITokenVerifier {
   constructor(private readonly options: IEntraOptions) {
     this.issuer = `${LOGIN_HOST}/${options.tenantId}/v2.0`;
     this.keys = failAsUnavailable(
-      options.keys ??
-        createRemoteJWKSet(new URL(`${LOGIN_HOST}/${options.tenantId}/discovery/v2.0/keys`)),
+      options.keys ?? createRemoteJWKSet(new URL(`${LOGIN_HOST}/${options.tenantId}/discovery/v2.0/keys`)),
     );
   }
 

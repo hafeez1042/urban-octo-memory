@@ -13,7 +13,9 @@ export const devToken = (name: string, role: string) =>
 /** A client signed in as `name`. Tests state who is acting. */
 export const signInAs = (name: string, role: string = UserRoleEnum.MEMBER) => {
   const send = (method: "get" | "post" | "patch" | "delete") => (path: string) =>
-    request(app)[method](`/api/v1${path}`).set("Authorization", `Bearer ${devToken(name, role)}`);
+    request(app)
+      [method](`/api/v1${path}`)
+      .set("Authorization", `Bearer ${devToken(name, role)}`);
   const get = send("get");
   return {
     get,

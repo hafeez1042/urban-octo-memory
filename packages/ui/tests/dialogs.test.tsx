@@ -8,7 +8,14 @@ import { RowMenu } from "../src/patterns/RowMenu";
 
 beforeAll(() => {
   // jsdom has no layout, and the menu wants to know its size.
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 const button = (name: string) => screen.getByRole("button", { name });

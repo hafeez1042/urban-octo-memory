@@ -72,7 +72,10 @@ describe("events", () => {
     expect((await alice.post("/notes").send({ title: "Saved" })).status).toBe(201);
     expect((await alice.get("/notes")).body.meta.total).toBe(1);
     const failure = logs.entries().find((entry) => entry.message === "Event handler failed");
-    expect(failure).toMatchObject({ event: "user.created", error: expect.stringContaining("mail server down") });
+    expect(failure).toMatchObject({
+      event: "user.created",
+      error: expect.stringContaining("mail server down"),
+    });
   });
 
   it("cannot be raised outside a transaction, where a failure could not take them back", () => {

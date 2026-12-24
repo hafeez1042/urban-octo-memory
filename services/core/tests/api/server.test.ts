@@ -59,25 +59,29 @@ const call = (port: number) => {
 };
 
 describe("the server", () => {
-  it.skipIf(isWindows)("finishes a running request before it stops", async () => {
-    const port = await takePort(true);
-    const server = start({ PORT: String(port) });
-    await server.says("API listening");
-    expect(await call(port).status).toBe(200);
+  it.skipIf(isWindows)(
+    "finishes a running request before it stops",
+    async () => {
+      const port = await takePort(true);
+      const server = start({ PORT: String(port) });
+      await server.says("API listening");
+      expect(await call(port).status).toBe(200);
 
-    const lock = await sequelize.transaction();
-    await sequelize.query("LOCK TABLE users IN ACCESS EXCLUSIVE MODE", { transaction: lock });
-    const running = call(port);
-    await running.accepted;
-    server.child.kill("SIGTERM");
-    await server.says("Shutting down");
-    await expect(call(port).status).rejects.toThrow("ECONNREFUSED");
-    expect(server.child.exitCode).toBeNull();
+      const lock = await sequelize.transaction();
+      await sequelize.query("LOCK TABLE users IN ACCESS EXCLUSIVE MODE", { transaction: lock });
+      const running = call(port);
+      await running.accepted;
+      server.child.kill("SIGTERM");
+      await server.says("Shutting down");
+      await expect(call(port).status).rejects.toThrow("ECONNREFUSED");
+      expect(server.child.exitCode).toBeNull();
 
-    await lock.rollback();
-    expect(await running.status).toBe(200);
-    expect(await server.ended).toBe(0);
-  }, 30_000);
+      await lock.rollback();
+      expect(await running.status).toBe(200);
+      expect(await server.ended).toBe(0);
+    },
+    30_000,
+  );
 
   it("says so and stops when its port is taken", async () => {
     const server = start({ PORT: String(await takePort(false)) });

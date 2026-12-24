@@ -12,7 +12,13 @@ const AUDIENCE = "22222222-2222-4222-8222-222222222222";
 const KEYS_URL = `https://login.microsoftonline.com/${TENANT}/discovery/v2.0/keys`;
 
 type IKeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
-const PERSON = { oid: "user-1", scp: "access", preferred_username: "a@example.com", name: "Alice", roles: ["Member"] };
+const PERSON = {
+  oid: "user-1",
+  scp: "access",
+  preferred_username: "a@example.com",
+  name: "Alice",
+  roles: ["Member"],
+};
 
 const logs = useLogs();
 let keys: IKeyPair;
@@ -46,7 +52,14 @@ interface IChange {
   header?: { alg?: string; kid?: string };
   signedBy?: IKeyPair;
 }
-const sign = ({ claims, issuer = ISSUER, audience = AUDIENCE, expires = "5m", header, signedBy = keys }: IChange) => {
+const sign = ({
+  claims,
+  issuer = ISSUER,
+  audience = AUDIENCE,
+  expires = "5m",
+  header,
+  signedBy = keys,
+}: IChange) => {
   const token = new SignJWT({ ...PERSON, ...claims })
     .setProtectedHeader({ alg: "RS256", kid: "k1", ...header })
     .setIssuer(issuer)
@@ -66,7 +79,8 @@ describe("a Microsoft Entra ID token", () => {
   });
 
   it("may lack name and roles, or have a very long name", async () => {
-    const without = (await signInWith(sign({ claims: { oid: "2", name: undefined, roles: undefined } }))).body.data;
+    const without = (await signInWith(sign({ claims: { oid: "2", name: undefined, roles: undefined } }))).body
+      .data;
     expect(without).toMatchObject({ name: "a@example.com", role: "viewer" });
     const long = await signInWith(sign({ claims: { oid: "3", name: "x".repeat(256) } }));
     expect(long.body.data.name).toHaveLength(200);
@@ -111,7 +125,10 @@ describe("Microsoft's keys", () => {
   });
 
   it.each<[string, () => Response | Promise<Response>]>([
-    ["cannot be reached", () => Promise.reject(new TypeError("fetch failed", { cause: new Error("ECONNRESET") }))],
+    [
+      "cannot be reached",
+      () => Promise.reject(new TypeError("fetch failed", { cause: new Error("ECONNRESET") })),
+    ],
     ["answer with an error", () => new Response("down", { status: 502 })],
   ])("are not the person's fault when they %s", async (_name, answer) => {
     const working = publicKeys;

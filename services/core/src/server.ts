@@ -20,7 +20,10 @@ const start = async () => {
     logger.info("Shutting down", { signal });
     setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
     server.close(() => {
-      void eventBus.idle().then(healthRepository.close).then(() => process.exit(0));
+      void eventBus
+        .idle()
+        .then(healthRepository.close)
+        .then(() => process.exit(0));
     });
   };
   process.once("SIGTERM", shutdown);

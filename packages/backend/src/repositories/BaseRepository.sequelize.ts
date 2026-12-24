@@ -33,9 +33,9 @@ const columnsOf = (model: ModelStatic<Model>) =>
       .filter(([, type]) => type !== "VIRTUAL"),
   );
 
-export abstract class BaseRepository<T extends { id: string; created_at: Date }>
-  implements IBaseRepository<T>
-{
+export abstract class BaseRepository<
+  T extends { id: string; created_at: Date },
+> implements IBaseRepository<T> {
   protected readonly pagination: IPaginationMode = "offset";
   private readonly columns: ReadonlyMap<string, string>;
 
@@ -85,7 +85,10 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
   }
 
   async findOne(query: IQueryOptions): Promise<T | null> {
-    const row = await this.model.findOne({ ...this.findOptions(query), order: buildOrder(query, this.rules()) });
+    const row = await this.model.findOne({
+      ...this.findOptions(query),
+      order: buildOrder(query, this.rules()),
+    });
     return row && this.toPlain(row);
   }
 
@@ -145,14 +148,18 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
 
   private async getCursorPage(query: IQueryStringParams): Promise<IPage<T>> {
     if (query.skip) throw new ValidationError({ "query.skip": ["Use cursor here"] });
-    if (query.orderBy || query.order) throw new ValidationError({ "query.orderBy": ["Always newest first here"] });
+    if (query.orderBy || query.order)
+      throw new ValidationError({ "query.orderBy": ["Always newest first here"] });
 
     const options = this.findOptions(query);
     const clauses = [options.where ?? {}, ...(query.cursor ? [cursorWhere(query.cursor)] : [])];
     const rows = await this.model.findAll({
       ...options,
       where: { [Op.and]: clauses },
-      order: [["created_at", "DESC"], ["id", "DESC"]],
+      order: [
+        ["created_at", "DESC"],
+        ["id", "DESC"],
+      ],
       limit: query.limit + 1,
     });
     const items = rows.slice(0, query.limit).map(this.toPlain);

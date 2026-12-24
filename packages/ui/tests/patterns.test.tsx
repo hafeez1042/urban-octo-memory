@@ -68,21 +68,37 @@ describe("DataState", () => {
   it("shows one thing at a time: loading, then an error, then empty, then the content", () => {
     const onRetry = vi.fn();
     const props = { onRetry, empty, isEmpty: true, error: { message: "Broken" } };
-    const { rerender } = render(<DataState {...props} isLoading>Rows</DataState>);
+    const { rerender } = render(
+      <DataState {...props} isLoading>
+        Rows
+      </DataState>,
+    );
     expect(screen.getByRole("status", { name: "Loading" })).toBeDefined();
     expect(screen.queryByText("Broken")).toBeNull();
 
-    rerender(<DataState {...props} isLoading={false}>Rows</DataState>);
+    rerender(
+      <DataState {...props} isLoading={false}>
+        Rows
+      </DataState>,
+    );
     expect(screen.getByRole("alert").textContent).toContain("Broken");
     expect(screen.queryByText("No tasks yet")).toBeNull();
     fireEvent.click(button("Try again"));
     expect(onRetry).toHaveBeenCalledOnce();
 
-    rerender(<DataState {...props} isLoading={false} error={null}>Rows</DataState>);
+    rerender(
+      <DataState {...props} isLoading={false} error={null}>
+        Rows
+      </DataState>,
+    );
     expect(screen.getByText("No tasks yet")).toBeDefined();
     expect(screen.queryByText("Rows")).toBeNull();
 
-    rerender(<DataState {...props} isLoading={false} error={null} isEmpty={false}>Rows</DataState>);
+    rerender(
+      <DataState {...props} isLoading={false} error={null} isEmpty={false}>
+        Rows
+      </DataState>,
+    );
     expect(screen.getByText("Rows")).toBeDefined();
   });
 });
@@ -142,7 +158,11 @@ describe("PageHeader", () => {
 
 describe("FormField", () => {
   const field = (props: { hint?: string; error?: string; optional?: boolean }) => {
-    render(<FormField label="Title" {...props}>{(control) => <input {...control} />}</FormField>);
+    render(
+      <FormField label="Title" {...props}>
+        {(control) => <input {...control} />}
+      </FormField>,
+    );
     return screen.getByLabelText(/^Title/);
   };
   const descriptionOf = (input: HTMLElement) =>
@@ -180,7 +200,12 @@ describe("AppShell", () => {
   ];
 
   it("marks where you are, and lets keyboard users skip to the page", () => {
-    show(<AppShell name="Shop" navigation={places}>Page</AppShell>, "/tasks/new");
+    show(
+      <AppShell name="Shop" navigation={places}>
+        Page
+      </AppShell>,
+      "/tasks/new",
+    );
     expect(link("Tasks").getAttribute("aria-current")).toBe("page");
     expect(link("Chats").getAttribute("aria-current")).toBeNull();
     const target = link("Skip to content").getAttribute("href");
@@ -188,14 +213,23 @@ describe("AppShell", () => {
   });
 
   it("brings the link of this page into view, wherever it is in the row", () => {
-    show(<AppShell name="Shop" navigation={places}>Page</AppShell>, "/tasks");
+    show(
+      <AppShell name="Shop" navigation={places}>
+        Page
+      </AppShell>,
+      "/tasks",
+    );
     expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Tasks"));
     fireEvent.click(link("Chats"));
     expect(scrollIntoView.mock.instances.at(-1)).toBe(link("Chats"));
   });
 
   it("has no navigation when there is only one place to go", () => {
-    show(<AppShell name="Shop" navigation={places.slice(0, 1)}>Page</AppShell>);
+    show(
+      <AppShell name="Shop" navigation={places.slice(0, 1)}>
+        Page
+      </AppShell>,
+    );
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 

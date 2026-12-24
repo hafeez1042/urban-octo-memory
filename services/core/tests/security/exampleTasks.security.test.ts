@@ -106,7 +106,11 @@ describe("scope", () => {
 describe("input", () => {
   it("refuses an address that cannot exist, without asking the database", async () => {
     const path = `${PATH}/not-an-id`;
-    for (const response of [await alice.get(path), await alice.patch(path).send({}), await alice.delete(path)]) {
+    for (const response of [
+      await alice.get(path),
+      await alice.patch(path).send({}),
+      await alice.delete(path),
+    ]) {
       expect(response.status).toBe(422);
       expect(Object.keys(response.body.validationErrors)).toEqual(["id"]);
     }

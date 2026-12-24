@@ -33,7 +33,10 @@ export const queryParamsSchema = z
   .object({
     q: z.string().trim().max(MAX_TEXT).optional(),
     filter: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), filterConditionsSchema).optional(),
-    orderBy: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
+    orderBy: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]*$/)
+      .optional(),
     order: z.enum(["asc", "dsc"]).optional(),
     limit: z.number().int().positive().max(MAX_PAGE_LIMIT).default(DEFAULT_PAGE_LIMIT),
     skip: z.number().int().nonnegative().optional(),
