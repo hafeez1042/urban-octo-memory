@@ -43,7 +43,9 @@ test("adds the API, the screens and the tests, and registers them", (t) => {
   const app = project.read("frontend/web/src/routes/AppRoutes.tsx");
   assert.match(app, /to: "\/order-items", label: "Order items"/);
   assert.match(app, /path: "\/order-items\/:id\/edit"/);
-  assert.match(project.read("frontend/web/e2e/layout.spec.ts"), /await mockOrderItems\(page\);/);
+  const layout = project.read("frontend/web/e2e/layout.spec.ts");
+  assert.match(layout, /await mockOrderItems\(page, \[makeOrderItem\(1, \{ title: LONG_TEXT \}\)\]\);/);
+  assert.match(layout, /path: `\/order-items\/\$\{makeId\(1\)\}\/edit`/);
 });
 
 test("--cursor adds an API that reads very large tables, without screens and without page numbers", (t) => {
@@ -54,12 +56,22 @@ test("--cursor adds an API that reads very large tables, without screens and wit
     project.read("services/core/src/repositories/stockMovement.repository.ts"),
     /pagination = "cursor"/,
   );
-  assert.match(project.read("frontend/web/src/queries/useGetStockMovements.ts"), /useCursorQuery\(\{/);
+  const queries = project.read("frontend/web/src/queries/useGetStockMovements.ts");
+  assert.match(queries, /useCursorQuery\(\{/);
+  assert.doesNotMatch(queries, /useListQuery/);
   assert.doesNotMatch(project.read("services/core/tests/api/stockMovements.test.ts"), /offset|total/);
   assert.deepEqual(
     files.filter((file) => /features|e2e/.test(file)),
     [],
   );
+});
+
+test("an entity called Task does not clash with ExampleTask", (t) => {
+  const project = makeProject(t);
+  scaffold(project, "Task");
+  const layout = project.read("frontend/web/e2e/layout.spec.ts");
+  assert.match(layout, /import \{ makeTask, mockTasks \} from "\.\/fixtures\/task";/);
+  assert.match(layout, /import \{ makeExampleTask, mockExampleTasks \} from "\.\/fixtures\/exampleTask";/);
 });
 
 test("a name with “Task” in it is not renamed twice", (t) => {
@@ -101,6 +113,7 @@ test("refuses what would not work, and then writes nothing", (t) => {
     refuses(args, /^Usage:/);
   refuses(["Case"], /"case" is a reserved word/);
   refuses(["News"], /"news" has no plural/);
+  refuses(["Orders"], /"orders" looks like a plural/);
   refuses(["Response"], /"response" has another meaning here/);
   refuses(["User"], /User already exists/);
 

@@ -30,6 +30,7 @@ const readArguments = () => {
 const [input, isCursor] = readArguments();
 const words = input
   .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
+  .replaceAll(/([A-Z])([A-Z][a-z])/g, "$1 $2")
   .toLowerCase()
   .split(/[^a-z0-9]+/)
   .filter(Boolean);
@@ -38,6 +39,7 @@ const IRREGULAR = { person: "people", child: "children", quiz: "quizzes", shelf:
 const UNCOUNTABLE = /^(data|equipment|feedback|information|media|metadata|money|news|series|software|staff)$/;
 const pluralize = (word) => {
   if (UNCOUNTABLE.test(word)) fail(`"${word}" has no plural. Use a name such as "${word} item".`);
+  if (/[^aiosu]s$/.test(word) && word !== "lens") fail(`"${word}" looks like a plural. Use the singular.`);
   if (IRREGULAR[word]) return IRREGULAR[word];
   if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
   if (word.endsWith("sis")) return `${word.slice(0, -2)}es`;
@@ -148,8 +150,8 @@ const toCursor = {
     ),
   "frontend/web/src/queries/useGetExampleTasks.ts": (source) =>
     replaceOnce(
-      replaceOnce(source, "{ useQuery }", "{ useCursorQuery, useQuery }"),
-      /(useGetExampleTasks = \(query: IQueryOptions\) =>\s+)useQuery\([^;]*\);/,
+      replaceOnce(source, "{ useListQuery, useQuery }", "{ useCursorQuery, useQuery }"),
+      /(useGetExampleTasks = \(query: IQueryOptions\) =>\s+)useListQuery\([^;]*\);/,
       `$1useCursorQuery({
         key: ["example-tasks", "list", query],
         load: (cursor) => exampleTaskService.getPage({ ...query, cursor }),
@@ -242,7 +244,7 @@ const SCREEN_REGISTRATIONS = [
   [
     "frontend/web/e2e/layout.spec.ts",
     "// scaffold:imports",
-    [`import { mock${many.pascal} } from "./fixtures/${one.camel}";`],
+    [`import { make${one.pascal}, mock${many.pascal} } from "./fixtures/${one.camel}";`],
   ],
   [
     "frontend/web/e2e/layout.spec.ts",
@@ -250,9 +252,14 @@ const SCREEN_REGISTRATIONS = [
     [
       `{ path: "/${many.kebab}", ready: "Search ${many.text}" },`,
       `{ path: "/${many.kebab}/new", ready: "Title" },`,
+      `{ path: \`/${many.kebab}/\${makeId(1)}/edit\`, ready: "Title" },`,
     ],
   ],
-  ["frontend/web/e2e/layout.spec.ts", "// scaffold:mocks", [`await mock${many.pascal}(page);`]],
+  [
+    "frontend/web/e2e/layout.spec.ts",
+    "// scaffold:mocks",
+    [`await mock${many.pascal}(page, [make${one.pascal}(1, { title: LONG_TEXT })]);`],
+  ],
 ];
 
 const insertAbove = (source, marker, lines) => {
