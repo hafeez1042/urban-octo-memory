@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { makeTask, mockFailure, mockTasks, signIn } from "./fixtures/api";
+import { mockFailure, signIn } from "./fixtures/api";
+import { mockTasks } from "./fixtures/exampleTask";
 
 test("signs in and out", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await signIn(page);
-  await mockTasks(page, [makeTask(1)]);
+  await mockTasks(page);
   await page.getByRole("button", { name: "Continue as member" }).click();
   await expect(page.getByRole("cell", { name: "Task 1", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();

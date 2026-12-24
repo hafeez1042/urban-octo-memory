@@ -12,12 +12,20 @@ export enum PermissionEnum {
   EXAMPLE_TASK_WRITE = "example_task.write",
   /** Lifts the "own records only" scope. */
   EXAMPLE_TASK_ALL = "example_task.all",
+  // scaffold:permissions
 }
 
 export const ROLE_PERMISSIONS: Record<UserRoleEnum, readonly PermissionEnum[]> = {
   [UserRoleEnum.ADMIN]: Object.values(PermissionEnum),
-  [UserRoleEnum.MEMBER]: [PermissionEnum.EXAMPLE_TASK_READ, PermissionEnum.EXAMPLE_TASK_WRITE],
-  [UserRoleEnum.VIEWER]: [PermissionEnum.EXAMPLE_TASK_READ],
+  [UserRoleEnum.MEMBER]: [
+    PermissionEnum.EXAMPLE_TASK_READ,
+    PermissionEnum.EXAMPLE_TASK_WRITE,
+    // scaffold:member
+  ],
+  [UserRoleEnum.VIEWER]: [
+    PermissionEnum.EXAMPLE_TASK_READ,
+    // scaffold:viewer
+  ],
 };
 
 export interface IUser extends IBaseAttributes, ISoftDeleteAttributes {

@@ -21,7 +21,7 @@ const BUILD_RULES =
 
 const REVIEW_PROMPT =
   "Review the uncommitted changes in this repository (git status, git diff, and new files) against the task " +
-  "below, CLAUDE.md, and the security skill. Look for wrong behaviour, missing authorization or validation, " +
+  "below, CLAUDE.md, and the security-check skill. Look for wrong behaviour, missing authorization or validation, " +
   "missing tests, and UI that breaks rules/frontend/ui-ux.md. Do not change files and do not run the test " +
   "suites; a later stage does. List only problems that must be fixed, with file and line. End with exactly " +
   "one line: VERDICT: PASS or VERDICT: FAIL.";
@@ -108,7 +108,7 @@ export class Pipeline {
           cwd: worktree,
           shell: true,
           signal: this.signal,
-          env: { TURBO_UI: "false", CI: "1", E2E_PORT: String(E2E_BASE_PORT + Number(this.id.slice(2))) },
+          env: { ...this.env(), CI: "1" },
         });
         if (code !== 0) {
           const failure = output.slice(-FINDINGS_LENGTH);
@@ -129,10 +129,13 @@ export class Pipeline {
   private askBuilder = async (stage: IStage, prompt: string, resume: boolean) => {
     const { sessionId, worktree: cwd } = getTask(this.id);
     const { signal } = this;
-    const answer = await askClaude({ prompt, cwd, sessionId, resume, signal, onBlock: this.logBlock(stage) });
+    const onBlock = this.logBlock(stage);
+    const answer = await askClaude({ prompt, cwd, sessionId, resume, signal, onBlock, env: this.env() });
     const question = /^\W*NEEDS_YOU:\s*(.+)$/m.exec(answer)?.[1];
     if (question) throw new UserError(question);
   };
+
+  private env = () => ({ TURBO_UI: "false", E2E_PORT: String(E2E_BASE_PORT + Number(this.id.slice(2))) });
 
   private stage = async (stage: IStage, work: () => Promise<IFindings>): Promise<IFindings> => {
     this.signal.throwIfAborted();

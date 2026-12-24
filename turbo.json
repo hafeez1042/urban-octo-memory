@@ -5,47 +5,64 @@
     "NODE_ENV",
     "PORT",
     "DATABASE_URL",
+    "TEST_DATABASE_URL",
     "LOG_LEVEL",
     "CORS_ORIGIN",
-    "VITE_API_URL"
+    "AUTH_MODE",
+    "VITE_*"
   ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", "lib/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*"
+      ],
+      "outputs": [
+        "dist/**",
+        "lib/**"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "check-types": {
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^build"
+      ]
     },
     "dev": {
       "cache": false,
       "persistent": true
     },
     "test": {
-      "dependsOn": ["^build"],
-      "cache": true,
-      "outputs": ["coverage/**"]
-    },
-    "test:unit": {
-      "cache": true,
-      "outputs": ["coverage/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": true
     },
     "test:coverage": {
-      "dependsOn": ["^build"],
+      "dependsOn": [
+        "^build"
+      ],
       "cache": true,
-      "outputs": ["coverage/**"]
-    },
-    "openapi:emit": {
-      "cache": true,
-      "outputs": ["openapi.json"]
+      "outputs": [
+        "coverage/**"
+      ]
     },
     "test:e2e": {
-      "dependsOn": ["^build"],
+      "dependsOn": [
+        "^build"
+      ],
       "cache": false
     }
-  }
+  },
+  "globalPassThroughEnv": [
+    "E2E_PORT",
+    "CI"
+  ]
 }

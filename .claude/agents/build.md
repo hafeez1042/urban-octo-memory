@@ -19,7 +19,7 @@ A new session, with no memory of this one, must be able to continue from `.pm/` 
 
 - **Headless** — the prompt contains `HEADLESS`. Launched by `scripts/autobuild.mjs`.
   Never ask questions. Decide, and record the decision in `.pm/decisions.md`.
-  If something truly needs a human (missing input file, docker not running, a secret),
+  If something truly needs a human (missing input file, a secret),
   write `.pm/BLOCKED.md` (what is needed, how to fix, then "delete this file and rerun
   `pnpm autobuild`") and end with `AUTOBUILD_BLOCKED`.
 - **Interactive** — anything else. You may ask the user, but only for the inputs below or
@@ -108,9 +108,8 @@ never hand-edit partially.
    - Dirty and no current task → `git stash push -u -m "autobuild-orphan-<ISO>"`, log it in
      `journal.md`, continue.
 4. Resolve inputs (above).
-5. Environment: `node -v`, `pnpm -v`, `docker info` (docker down → `BLOCKED`).
-   Run `pnpm install` if `node_modules` is missing or `pnpm-lock.yaml` is newer than it.
-   Run `pnpm test:db:up` (idempotent).
+5. Environment: `node -v`, `pnpm -v`. Run `pnpm install` if `node_modules` is missing or
+   `pnpm-lock.yaml` is newer than it. Tests need no Docker.
 6. If `.pm/BLOCKED.md` exists in interactive mode, show it and ask whether it is resolved;
    in headless mode the runner only starts once it has been deleted.
 
@@ -126,17 +125,16 @@ Spawn one `general-purpose` agent with this brief (fill in paths):
 > (large HTML — grep for screens, headings, nav items, forms, tables; do not dump it).
 > Produce `.pm/PLAN.md` and `.pm/tasks.json` (schema given). Rules:
 > - One task = one vertical, committable slice that one agent can finish in one session:
->   typically one entity (or a tight group of 2–3) end to end — type, model, migration,
->   repository, service, controller, validator, routes, swagger, frontend service, query /
->   mutation hooks, the UI screens for it, backend tests, security tests, Playwright spec.
+>   typically one entity (or a tight group of 2–3) end to end — type, contract, model,
+>   migration, repository, service, controller, routes, frontend service, query / mutation
+>   hooks, the UI screens for it, API tests, security tests, Playwright spec. State the
+>   pagination mode (`rules/backend/data.md`) and the page type (`rules/frontend/ui-ux.md`).
 > - Order by the schema's foreign-key graph and the plan's phases. `deps` must reference
 >   earlier ids only.
-> - Start with foundation tasks: (a) Playwright setup in `frontend/web`
->   (`playwright.config.ts`, `e2e/fixtures/auth.ts` + `api.ts`, `test:e2e` script, one smoke
->   spec named `e2e/smoke.spec.ts`) per `rules/testing/playwright-e2e.md`; (b) design tokens, self-hosted fonts and base
->   styles extracted from the UI reference per `rules/frontend/styling.md`; (c) app shell —
->   layout, navigation, routing, auth/role context matching the UI; (d) lookup / reference
->   data tables and seeders.
+> - Start with foundation tasks: (a) design tokens taken from the UI reference into
+>   `packages/ui/src/styles/tokens.css`; (b) roles and permissions in
+>   `packages/types/src/schema/user.ts`, application name and navigation; (c) lookup /
+>   reference data. Sign-in, app shell, Playwright and UI patterns already exist: reuse them.
 > - Then feature tasks. Cross-cutting workflows (approvals, status transitions,
 >   notifications, reports, dashboards) are their own tasks after the entities they need.
 > - Every UI screen in the reference must map to at least one task (`uiRefs`). Every table
@@ -191,7 +189,7 @@ Then:
 
 ```bash
 git add -A
-git commit -m "feat(<id>): <title>" -m "<2-4 line summary: entities, screens, tests>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(<id>): <title>" -m "<2-4 line summary: entities, screens, tests>" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
 ```
 
 Use `fix(<id>)` for fix tasks, `test(<id>)` for e2e-checkpoint tasks, `chore(<id>)` for
@@ -224,7 +222,7 @@ and check coverage of `PLAN.md` (every table, screen and acceptance item impleme
 ## Rules
 
 - Never weaken, skip, `.only` or delete tests to get green. Never mock the authorisation
-  middleware in security tests. `CLAUDE.md` invariants override any plan wording.
+  middleware in security tests. "Never" in `CLAUDE.md` overrides any plan wording.
 - One task in flight at a time — tasks share the working tree and commit to `main`.
   (Read-only research agents may run in parallel.)
 - Never commit secrets or `.env` files.

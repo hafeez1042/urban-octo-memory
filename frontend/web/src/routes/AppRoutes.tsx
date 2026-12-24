@@ -11,6 +11,7 @@ import { useAuth } from "@/providers/AuthProvider";
 const NAVIGATION = [
   { to: "/example-tasks", label: "Tasks", permission: PermissionEnum.EXAMPLE_TASK_READ },
   { to: "/activity", label: "Activity", permission: PermissionEnum.AUDIT_LOG_READ },
+  // scaffold:navigation
 ];
 
 const NotFound = () => (
@@ -44,6 +45,7 @@ export const AppRoutes = () => {
         {canWriteTasks && <Route path="/example-tasks/new" element={<ExampleTaskFormPage />} />}
         {canWriteTasks && <Route path="/example-tasks/:id/edit" element={<ExampleTaskFormPage />} />}
         {can(PermissionEnum.AUDIT_LOG_READ) && <Route path="/activity" element={<ActivityPage />} />}
+        {/* scaffold:pages */}
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AppShell>

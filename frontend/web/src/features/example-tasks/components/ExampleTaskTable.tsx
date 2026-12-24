@@ -7,18 +7,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateTime } from "@/lib/format";
 import { useUpdateExampleTask } from "@/mutations/useExampleTaskMutations";
 
-type ITask = ISerialized<IExampleTask>;
+type IRow = ISerialized<IExampleTask>;
 
 export interface IExampleTaskTableProps {
-  items: ITask[];
+  items: IRow[];
   canWrite: boolean;
-  onDelete: (task: ITask) => void;
+  onDelete: (task: IRow) => void;
 }
 
 export const ExampleTaskTable = ({ items, canWrite, onDelete }: IExampleTaskTableProps) => {
   const navigate = useNavigate();
   const updateTask = useUpdateExampleTask();
-  const actionsFor = ({ id, completed }: ITask) => [
+  const actionsFor = ({ id, completed }: IRow) => [
     { label: "Edit", onSelect: () => void navigate(`/example-tasks/${id}/edit`) },
     {
       label: completed ? "Reopen" : "Mark as done",

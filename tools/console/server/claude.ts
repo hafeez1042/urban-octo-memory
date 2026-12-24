@@ -36,6 +36,7 @@ export interface IClaudeOptions {
   resume: boolean;
   /** Refuses edits; used by the reviewer. */
   readOnly?: boolean;
+  env?: Record<string, string>;
   signal?: AbortSignal;
   onBlock?: (block: IContentBlock) => void;
 }
@@ -64,6 +65,7 @@ export const askClaude = async (options: IClaudeOptions): Promise<string> => {
   let result: IStreamEvent | undefined;
   const { code, output } = await run(CLAUDE, args, {
     cwd: options.cwd,
+    env: options.env,
     input: options.prompt,
     shell: process.platform === "win32",
     signal: options.signal,

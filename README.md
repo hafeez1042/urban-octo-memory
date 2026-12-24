@@ -1,52 +1,55 @@
-# TypeScript Application Boilerplate
+# Application template
 
-A reusable Turborepo starter with an Express API, a React/Vite web app, shared TypeScript contracts, Sequelize-ready PostgreSQL support, and automated quality checks.
-
-## Requirements
-
-- Node.js 22+
-- pnpm 9+
-- Docker, when using the included PostgreSQL service
+Express API, React web app and PostgreSQL in one repository, set up to be built with Claude Code.
+`CLAUDE.md` and `rules/` hold the standards.
 
 ## Start
+
+Needs Node 22.18+ and pnpm 9.
 
 ```sh
 pnpm install
 cp services/core/.env.example services/core/.env
-pnpm dev
+docker compose up -d postgres     # or put your own PostgreSQL in services/core/.env
+pnpm build && pnpm db:migrate
+pnpm dev                          # http://localhost:3021
 ```
 
-The API starts on `http://localhost:3000`; the web app starts on `http://localhost:3021`.
+Everything in Docker instead: `docker compose up --build`, then http://localhost:8080.
 
-## Quality Checks
+New entity with API, screens and tests: `pnpm scaffold Order` (`--cursor` for very large tables).
+
+## Check
 
 ```sh
-pnpm lint
-pnpm check-types
-pnpm test
-pnpm build
+pnpm build && pnpm lint && pnpm check-types && pnpm test && pnpm test:e2e
 ```
 
-## Data Model
+No database or Docker needed.
 
-Start a new persisted entity with:
+## Console
 
 ```sh
-pnpm scaffold Product
+pnpm console                      # http://localhost:4400
 ```
 
-Complete the generated fields, migration, model, repository, service, controller, and route registration before using it. Start PostgreSQL and run migrations with:
+Runs on this computer only and uses your own `claude` command.
 
-```sh
-pnpm test:db:up
-pnpm db:migrate
-```
+- **Tasks:** describe the work. Each task gets its own folder and branch, runs through Build → Review → Test → Fix, and
+  several run at once. Tasks that need an answer are on top. Finished work is committed to the task's branch.
+- **Chats:** every Claude chat of this project; read, continue or start one.
+- **Settings:** Azure DevOps, MCP servers, how many tasks run at once, and the test commands.
 
-## Backend Reference
+Azure DevOps: create a personal access token with *Code (read and write)* and *Work items (read)*, enter it in
+Settings, then **Push current branch**. After that, tasks can start from work items and end in pull requests.
+`azure-pipelines.yml` runs the checks there. The token is stored in `.pm/console/`, which git ignores.
 
-`ExampleTask` provides a minimal schema, request contracts, migration, Sequelize model,
-repository, service, controller, router, and request-ID middleware example. It is deliberately
-unmounted; copy or rename it, register its router in `services/core/src/routes/index.ts`, and add
-feature tests before using it in an application.
+Whole project at once: put the plan, database schema and UI reference in `docs/` and run `pnpm autobuild`.
 
-Repository-wide AI development rules live in `CLAUDE.md`.
+## Before production
+
+- API: `NODE_ENV=production`, `AUTH_MODE=entra`, `ENTRA_TENANT_ID`, `ENTRA_AUDIENCE`, `DATABASE_URL`, `DATABASE_SSL=true`,
+  `CORS_ORIGIN`, and `TRUST_PROXY_HOPS` for the proxies in front of it.
+- Web image: build arguments `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_SCOPE`.
+- Entra app roles: `admin`, `member`, `viewer`. People without one get read-only access.
+- Run the `migrate` image before each new version.

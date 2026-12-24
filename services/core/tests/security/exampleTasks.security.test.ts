@@ -56,7 +56,7 @@ describe("scope", () => {
   });
 
   it("lets an administrator see every task", async () => {
-    expect((await admin.get(PATH)).body.meta.total).toBe(1);
+    expect((await admin.get(PATH)).body.data).toHaveLength(1);
   });
 });
 

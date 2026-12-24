@@ -1,79 +1,69 @@
 # UI and UX
 
-Every screen follows established UI/UX practice and is laid out deliberately. Visual values
-come from `styling.md`; this file covers arrangement and behaviour.
+The person should know what to do without reading. When unsure, leave it out.
 
-## Layout and arrangement
+## Pick the page type first
 
-- **One clear purpose per screen.** The primary action sits in a predictable place (page
-  header, top right) and is the only primary-styled button in view.
-- **Visual hierarchy**: page title → section headings → content. Size, weight and spacing
-  signal importance, not colour alone.
-- **Align to a grid.** Edges, labels and inputs line up; no element floats off-axis.
-  Related items group together, unrelated groups get more space between them.
-- **Consistent spacing rhythm** from the `--space-*` scale — the same gap for the same
-  relationship across every page.
-- **Forms**: labels above inputs, one column unless fields are short and related, required
-  fields marked, related fields grouped under a heading, actions at the bottom aligned
-  consistently.
-- **Tables and lists**: identifying column first, numbers right-aligned with tabular
-  digits, row actions at the end, sticky header on long lists, pagination or virtual
-  scroll — never an unbounded list.
-- **Dense data stays readable**: truncate with a tooltip rather than wrap unpredictably;
-  never let content overflow its container or cause horizontal page scroll.
-- Reuse existing layout components (`components/layout`, `components/common`) before
-  building a new arrangement; the same kind of page looks the same everywhere.
+| The person wants to | Page | Build with |
+|---|---|---|
+| find and open things | **List** | `PageHeader`, search, table, `RowMenu`, `Pager` |
+| see one thing | **Detail** | `PageHeader` with back link, sections, one main action |
+| add or change one thing | **Form page** | `PageHeader` with back link, `FormField`, `FormActions` |
+| finish something with 3–6 dependent steps | **Wizard** | `Wizard` |
+| change preferences | **Settings** | titled sections on one page, one save per section |
 
-## Minimal actions
+These are in `packages/ui/src/patterns`; `ExampleTask` shows list and form. Do not invent another layout.
+Fields fit on one screen → form page, not a wizard. One or two fields → a dialog is fine.
 
-- **No unnecessary buttons, links or actions.** Every element earns its place; if it doesn't
-  serve the screen's purpose, remove it. Clutter breaks the UI.
-- **Place every element precisely where it's needed** — no redundant controls, no
-  duplicate actions, no explanatory filler. Users don't need hand-holding.
-- **Show only the primary action(s) inline.** Secondary and rare actions go into a
-  "More" (⋯) menu.
-- **Delete is never a visible button in list views** (table, stack, card grid). It lives
-  inside the row/item "More" menu, styled as destructive and placed last.
-- Destructive or irreversible actions always ask for confirmation naming the item;
-  routine safe actions don't.
+## Navigation
 
-## States
+- Top bar only, and only when there is more than one destination. Two to six, named with nouns.
+- A side bar needs more than six destinations. Ask first.
+- Sub-pages have a back link, not breadcrumbs. No links to pages that do not exist yet.
+- After saving, return to the list. The browser's Back button always works; search, page and tabs are in the URL.
 
-- Every data view handles **loading** (skeleton matching the final layout), **empty**
-  (explains why and offers the next action), **error** (plain message plus retry) and
-  **success**.
-- Layout does not jump when data arrives; reserve space for async content.
-- Destructive actions ask for confirmation naming the item; reversible ones prefer undo.
-- Every write gives feedback: pending state on the button, toast or inline message on
-  completion, field-level messages on validation failure.
+## Buttons
 
-## Interaction
+- One primary button per page. In the page header on lists, bottom right on forms.
+- Named by what they do: "Create order", not "Submit" or "OK". Same words everywhere for the same thing.
+- Row actions go in the ⋯ menu, Delete last and red. Nothing destructive stands beside the primary button.
+- Deleting asks first and names the item. Safe actions never ask.
+- Not allowed → not shown. Not possible yet → the submit button stays enabled and explains what is missing.
+- No Refresh, Reset, Export or Settings button that nobody asked for.
 
-- Clickable things look clickable; disabled things explain why (tooltip or helper text).
-- Target size at least 32px (44px on touch). Don't place destructive and primary actions
-  side by side without separation.
-- Keep users' context: preserve filters, scroll and form input across navigation and
-  errors; deep-linkable state lives in the URL.
-- Use plain, consistent wording — the same term for the same thing everywhere; buttons
-  say what they do ("Submit appraisal", not "OK").
+## Wizard
 
-## Accessibility
+Steps on top, buttons at the bottom: Back left, Next right, last one named for the result ("Place order").
 
-- Semantic elements (`button`, `nav`, `table`, `label`) over `div` with handlers.
-- Full keyboard path: logical tab order, focus moved into dialogs and returned on close,
-  `Esc` closes overlays.
-- Text contrast meets WCAG AA; status is never conveyed by colour alone (add icon or text).
-- Every input has a label; icons-only buttons have `aria-label`.
+- Validate on Next. Finished steps can be reopened; later ones cannot be skipped to.
+- Back never loses input. Last step reviews everything before saving. Nothing is saved until then.
 
-## Responsive
+## Text
 
-- Design works from 360px to wide desktop; follow breakpoints in `styling.md`.
-- On narrow screens stack columns, keep the primary action reachable, and drop
-  low-priority table columns first.
+- Title, labels and errors. No welcome text, no page descriptions, no "Here you can…", no tips.
+- A hint only when a label cannot be understood alone.
+- Errors say how to fix it: "Enter a title". Never codes or "Something went wrong" alone.
+- Sentence case. No emoji, no exclamation marks.
 
-## Before calling UI done
+## Always handle
 
-- Check the screen at mobile, tablet and desktop widths.
-- Walk loading, empty, error and long-content cases.
-- Tab through it with the keyboard.
-- Compare against `docs/ui/` reference when one exists.
+`DataState` covers loading (skeleton), error (with Try again) and empty. The first empty list offers the primary
+action, once. Saving shows progress on the button and a toast after. Field errors appear under the field, focus
+goes to the first one, and input is never lost.
+
+## Look
+
+- Only tokens from `packages/ui/src/styles/tokens.css` and Tailwind's scale. Rebrand there.
+- shadcn primitives from `packages/ui/src/primitives`. Need another? Add it from shadcn, not a new library.
+- White space separates. No card inside a card, no gradients, no decoration, no icon that adds nothing.
+- Colour means something: red error, amber attention, green done, blue in progress. Always with text.
+- No dashboards or charts unless asked. If a number does not lead to an action, leave it out.
+
+## Accessible and responsive
+
+Works from 360px, by keyboard, in light and dark. Real buttons, links, labels and headings. Add each new page to
+`e2e/layout.spec.ts`, which checks this.
+
+## Before you say it is done
+
+Open it, take a screenshot at desktop and phone width, and look at it. Then remove one thing.

@@ -21,12 +21,12 @@
     "console": "pnpm --filter @tools/console start"
   },
   "devDependencies": {
-    "prettier": "^3.6.2",
-    "turbo": "^2.6.1",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
     "typescript": "5.9.2"
   },
   "packageManager": "pnpm@9.0.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   }
 }

@@ -21,3 +21,18 @@ export const useListParams = () => {
   };
   return { search, text, setText, page, setPage };
 };
+
+interface IClampedPage {
+  page: number;
+  setPage: (page: number) => void;
+  pageSize: number;
+  total: number | undefined;
+}
+
+/** Steps back when the current page no longer exists, e.g. after deleting its last row. */
+export const useClampedPage = ({ page, setPage, pageSize, total }: IClampedPage) => {
+  const lastPage = total === undefined ? page : Math.max(1, Math.ceil(total / pageSize));
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage, setPage]);
+};

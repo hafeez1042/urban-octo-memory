@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
-import { makeTask, mockFailure, mockTasks, signIn } from "./fixtures/api";
+import { mockFailure, signIn } from "./fixtures/api";
+import { makeTask, mockTasks } from "./fixtures/exampleTask";
 
 const LIST = "/example-tasks";
 const LIST_API = "/example-tasks?*";
@@ -56,13 +57,22 @@ test.describe("as a member", () => {
     await expect(page.getByText("21–40 of 45")).toBeVisible();
 
     await page.getByLabel("Search tasks").fill("Task 45");
-    await expect(page).toHaveURL(/q=Task\+45$/);
+    await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Task 45" && !url.searchParams.has("page"));
     await page.reload();
     await expect(page.getByLabel("Search tasks")).toHaveValue("Task 45");
     await expect(page.getByRole("row")).toHaveCount(2);
 
     await page.getByLabel("Search tasks").fill("nothing");
     await expect(page.getByText("No matching tasks")).toBeVisible();
+  });
+
+  test("steps back when the last page empties", async ({ page }) => {
+    await mockTasks(page, Array.from({ length: 21 }, (_, index) => makeTask(index + 1)));
+    await page.goto(`${LIST}?page=2`);
+    await page.getByRole("button", { name: "Actions for Task 21" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Delete task" }).click();
+    await expect(page.getByRole("cell", { name: "Task 1", exact: true })).toBeVisible();
   });
 
   test("shows server validation under the field", async ({ page }) => {

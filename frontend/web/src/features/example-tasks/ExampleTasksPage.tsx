@@ -9,7 +9,7 @@ import { PageHeader } from "@repo/ui/patterns/PageHeader";
 import { Pager } from "@repo/ui/patterns/Pagination";
 import { Button } from "@repo/ui/primitives/button";
 import { Input } from "@repo/ui/primitives/input";
-import { useListParams } from "@/hooks/useListParams";
+import { useClampedPage, useListParams } from "@/hooks/useListParams";
 import { useDeleteExampleTask } from "@/mutations/useExampleTaskMutations";
 import { useAuth } from "@/providers/AuthProvider";
 import { useGetExampleTasks } from "@/queries/useGetExampleTasks";
@@ -53,6 +53,8 @@ export const ExampleTasksPage = () => {
     skip: (page - 1) * PAGE_SIZE,
   });
   const [deleting, setDeleting] = useState<ISerialized<IExampleTask>>();
+
+  useClampedPage({ page, setPage, pageSize: PAGE_SIZE, total: data?.meta.total });
 
   const items = data?.items ?? [];
   const isFiltered = search !== "" || page > 1;

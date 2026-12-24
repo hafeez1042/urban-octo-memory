@@ -7,17 +7,13 @@ const API = "**/api/v1";
 const reply = (route: Route, status: number, body: Partial<IAPIV1Response>) =>
   route.fulfill({ status, json: { version: "v1", success: status < 400, requestId: "e2e", ...body } });
 
-export const makeTask = (id: number, change: object = {}) => ({
-  id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
-  title: `Task ${id}`,
-  description: "",
-  completed: false,
-  created_at: "2026-01-05T09:00:00.000Z",
-  updated_at: "2026-01-05T09:00:00.000Z",
-  ...change,
-});
+/** Any record; `title` is what search looks at. */
+interface IRecord {
+  id: string;
+  title: string;
+}
 
-type ITask = ReturnType<typeof makeTask>;
+export const makeId = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
 /** Signs in as `role` without driving the sign-in page. */
 export const signIn = async (page: Page, role: UserRoleEnum = UserRoleEnum.MEMBER) => {
@@ -29,29 +25,34 @@ export const signIn = async (page: Page, role: UserRoleEnum = UserRoleEnum.MEMBE
   );
 };
 
-/** A small in-memory tasks API speaking the real envelope. */
-export const mockTasks = async (page: Page, initial: ITask[]) => {
-  let tasks = [...initial];
-  await page.route(new RegExp("/api/v1/example-tasks(\\?|$)"), (route) => {
+/** A small in-memory collection, e.g. at "/example-tasks", speaking the real envelope. */
+export const mockCollection = async <T extends IRecord>(
+  page: Page,
+  path: string,
+  initial: T[],
+  make: (id: number, change: object) => T,
+) => {
+  let records = [...initial];
+  await page.route(new RegExp(`/api/v1${path}(\\?|$)`), (route) => {
     if (route.request().method() === "POST") {
-      const task = makeTask(tasks.length + 100, route.request().postDataJSON());
-      tasks = [task, ...tasks];
-      return reply(route, 201, { data: task });
+      const record = make(records.length + 100, route.request().postDataJSON() as object);
+      records = [record, ...records];
+      return reply(route, 201, { data: record });
     }
     const query = JSON.parse(new URL(route.request().url()).searchParams.get("query") ?? "{}");
     const { q = "", skip = 0, limit } = query as { q?: string; skip?: number; limit: number };
-    const found = tasks.filter((task) => task.title.toLowerCase().includes(q.toLowerCase()));
+    const found = records.filter((record) => record.title.toLowerCase().includes(q.toLowerCase()));
     return reply(route, 200, { data: found.slice(skip, skip + limit), meta: { total: found.length, limit, skip } });
   });
-  await page.route(`${API}/example-tasks/*`, (route) => {
+  await page.route(`${API}${path}/*`, (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     const method = route.request().method();
-    if (method === "DELETE") tasks = tasks.filter((task) => task.id !== id);
+    if (method === "DELETE") records = records.filter((record) => record.id !== id);
     if (method === "PATCH") {
-      const change = route.request().postDataJSON() as Partial<ITask>;
-      tasks = tasks.map((task) => (task.id === id ? { ...task, ...change } : task));
+      const change = route.request().postDataJSON() as Partial<T>;
+      records = records.map((record) => (record.id === id ? { ...record, ...change } : record));
     }
-    return reply(route, 200, { data: tasks.find((task) => task.id === id) });
+    return reply(route, 200, { data: records.find((record) => record.id === id) });
   });
 };
 

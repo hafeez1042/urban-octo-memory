@@ -5,14 +5,25 @@ RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm build
+ARG VITE_AUTH_MODE=entra
+ARG VITE_ENTRA_TENANT_ID
+ARG VITE_ENTRA_CLIENT_ID
+ARG VITE_ENTRA_SCOPE
+RUN pnpm build && pnpm --filter @services/core deploy --prod /out
 
-FROM build AS api
-WORKDIR /app/services/core
+# Runs once per release, before the new API starts.
+FROM build AS migrate
+CMD ["pnpm", "--filter", "@services/core", "db:migrate"]
+
+FROM node:22-alpine AS api
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out ./
+USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]
 
-FROM nginx:1.27-alpine AS web
-COPY --from=build /app/frontend/web/dist /usr/share/nginx/html
+FROM nginxinc/nginx-unprivileged:1.28-alpine AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+COPY --from=build /app/frontend/web/dist /usr/share/nginx/html
+EXPOSE 8080

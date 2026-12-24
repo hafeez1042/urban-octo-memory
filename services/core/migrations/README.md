@@ -1,1 +1,1 @@
-Add timestamped Sequelize migrations here when the project introduces persisted entities. Every migration must include a working `down` operation.
+One migration per change, each with a working `down`. Rules: `rules/backend/data.md`.
