@@ -34,14 +34,20 @@ export interface IRunResult {
   stderr: string;
 }
 
-/** Also finds what left the group, such as the web server that Playwright starts for its tests. */
-const addDescendants = (family: Set<number>) => {
-  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid="], { encoding: "utf8" });
-  const processes = (stdout ?? "").split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+/** Completes the family, and returns who left the group: Playwright starts a web server that way. */
+const findOutsiders = (group: number, family: Set<number>) => {
+  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid="], {
+    encoding: "utf8",
+  });
+  const processes = (stdout ?? "").split("\n").map((line) => {
+    const [pid = 0, parent = 0, itsGroup = 0] = line.trim().split(/\s+/).map(Number);
+    return { pid, parent, itsGroup };
+  });
   // Going through a set also visits what is added on the way: children of children.
-  for (const member of family) {
-    for (const [pid = 0, parent] of processes) if (parent === member) family.add(pid);
+  for (const member of family.add(group)) {
+    for (const { pid, parent } of processes) if (parent === member) family.add(pid);
   }
+  return processes.filter(({ pid, itsGroup }) => itsGroup !== group && family.has(pid));
 };
 
 const send = (pid: number, signal: NodeJS.Signals) => {
@@ -62,11 +68,10 @@ const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
     );
     return;
   }
-  const family = running.get(child) ?? new Set();
-  addDescendants(family.add(child.pid));
+  const outsiders = findOutsiders(child.pid, running.get(child) ?? new Set());
   send(-child.pid, signal);
   // Asked politely, a program ends the servers it started by itself. Forced, it leaves them behind.
-  if (signal !== "SIGINT") family.forEach((pid) => send(pid, signal));
+  if (signal !== "SIGINT") outsiders.forEach(({ pid }) => send(pid, signal));
 };
 
 /** Also lets go of the output, which a program that escaped the tree could hold open forever. */
