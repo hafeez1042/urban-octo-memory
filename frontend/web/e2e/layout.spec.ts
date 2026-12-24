@@ -1,37 +1,103 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { UserRoleEnum } from "@repo/types/lib/schema/user";
-import { mockActivity, signIn } from "./fixtures/api";
-import { makeTask, mockTasks } from "./fixtures/exampleTask";
+import { LONG_TEXT, makeId, mockActivity, signIn } from "./fixtures/api";
+import { makeExampleTask, mockExampleTasks } from "./fixtures/exampleTask";
+import { expect, test } from "./fixtures/test";
 // scaffold:imports
 
-const LONG_TITLE = "Averyveryverylongtitlewithoutanyspaces".repeat(5);
-
-/** Add every new page here: it is checked for accessibility and sideways scrolling, light and dark. */
+/** Add every new page here: it is checked on a desktop and a phone, in light and dark. */
 const PAGES = [
   { path: "/example-tasks", ready: "Search tasks" },
   { path: "/example-tasks/new", ready: "Title" },
+  { path: `/example-tasks/${makeId(1)}/edit`, ready: "Title" },
   { path: "/activity", ready: "Activity" },
+  { path: "/nowhere", ready: "Page not found" },
   // scaffold:pages
 ];
 
-for (const colorScheme of ["light", "dark"] as const) {
-  for (const { path, ready } of PAGES) {
-    test(`${path} is accessible and fits in ${colorScheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
-      await signIn(page, UserRoleEnum.ADMIN);
-      await mockTasks(page, [makeTask(1, { title: LONG_TITLE }), makeTask(2, { completed: true })]);
-      await mockActivity(page, 3, 3);
-      // scaffold:mocks
-      await page.goto(path);
-      await expect(page.getByLabel(ready).or(page.getByRole("heading", { name: ready })).first()).toBeVisible();
-      await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+const mockData = async (page: Page) => {
+  await mockExampleTasks(page, [
+    makeExampleTask(1, { title: LONG_TEXT }),
+    makeExampleTask(2, { completed: true }),
+  ]);
+  await mockActivity(page, 3, 3);
+  // scaffold:mocks
+};
 
-      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
+/** Accessible, nothing to scroll sideways, and everything you can press is on the screen. */
+const expectGoodLayout = async (page: Page) => {
+  await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const outside = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // The links of the navigation may scroll, except the one of this page.
+    const controls = "a:not(nav a:not([aria-current])), button, input, select, textarea";
+    return {
+      sideways: document.documentElement.scrollWidth - width,
+      controls: [...document.querySelectorAll(controls)]
+        .filter((control) => {
+          const box = control.getBoundingClientRect();
+          const isForScreenReaders = box.width <= 1;
+          return !isForScreenReaders && (box.left < 0 || box.right > width);
+        })
+        .map((control) => control.outerHTML),
+    };
+  });
+  expect(outside).toEqual({ sideways: 0, controls: [] });
+};
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`in ${colorScheme}`, { tag: "@phone" }, () => {
+    test.use({ colorScheme });
+
+    test("the sign-in page is accessible and fits", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+      await expectGoodLayout(page);
     });
-  }
+
+    for (const { path, ready } of PAGES) {
+      test(`${path} is accessible and fits`, async ({ page }) => {
+        await signIn(page, UserRoleEnum.ADMIN);
+        await mockData(page);
+        await page.goto(path);
+        await expect(
+          page
+            .getByLabel(ready)
+            .or(page.getByRole("heading", { name: ready }))
+            .first(),
+        ).toBeVisible();
+        await expectGoodLayout(page);
+      });
+    }
+  });
 }
+
+test(
+  "a long name of the application leaves room for the rest of the bar",
+  { tag: "@phone" },
+  async ({ page }) => {
+    await signIn(page, UserRoleEnum.ADMIN);
+    await mockActivity(page, 3, 3);
+    await page.goto("/activity");
+    await page.getByText("Application", { exact: true }).evaluate((name, text) => {
+      name.textContent = text;
+    }, LONG_TEXT);
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("link", { name: "Activity" })).toBeInViewport({ ratio: 1 });
+    await expectGoodLayout(page);
+  },
+);
+
+test("“Skip to content” leads past the bar", async ({ page }) => {
+  await signIn(page, UserRoleEnum.ADMIN);
+  await mockActivity(page, 5, 3);
+  await page.goto("/activity");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
+});

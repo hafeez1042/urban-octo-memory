@@ -28,7 +28,8 @@ export default defineConfig({
     {
       name: "mobile",
       use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } },
-      testMatch: "layout.spec.ts",
+      testIgnore: "entra.spec.ts",
+      grep: /@phone/,
     },
     {
       name: "entra",

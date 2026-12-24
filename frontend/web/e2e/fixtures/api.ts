@@ -19,6 +19,19 @@ const matches = (record: IRecord, text: string) =>
 
 export const makeId = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 
+/** What the server stamps on every record. */
+export const STAMPS = {
+  created_at: "2026-01-05T09:00:00.000Z",
+  updated_at: "2026-01-05T09:00:00.000Z",
+  deleted_at: null,
+  created_by: null,
+  updated_by: null,
+  deleted_by: null,
+};
+
+/** The worst case for a page: nothing in it tells the browser where to start a new line. */
+export const LONG_TEXT = "Averyveryverylongtextwithoutanyspaces".repeat(5);
+
 /** Answers only signed-in requests, like the real API. */
 const serve = (page: Page, address: string | RegExp, answer: (route: Route) => Promise<void>) =>
   page.route(address, (route) =>
@@ -45,19 +58,22 @@ export const mockCollection = async <T extends IRecord>(
   page: Page,
   path: string,
   initial: T[],
-  make: (id: number, change: object) => T,
+  make: (id: number, change: Partial<T>) => T,
 ) => {
   let records = [...initial];
   await serve(page, new RegExp(`/api/v1${path}(\\?|$)`), (route) => {
     if (route.request().method() === "POST") {
-      const record = make(records.length + 100, route.request().postDataJSON() as object);
+      const record = make(records.length + 100, route.request().postDataJSON() as Partial<T>);
       records = [record, ...records];
       return reply(route, 201, { data: record });
     }
     const query = JSON.parse(new URL(route.request().url()).searchParams.get("query") ?? "{}");
     const { q = "", skip = 0, limit } = query as { q?: string; skip?: number; limit: number };
     const found = records.filter((record) => matches(record, q));
-    return reply(route, 200, { data: found.slice(skip, skip + limit), meta: { total: found.length, limit, skip } });
+    return reply(route, 200, {
+      data: found.slice(skip, skip + limit),
+      meta: { total: found.length, limit, skip },
+    });
   });
   await serve(page, `${API}${path}/*`, (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);

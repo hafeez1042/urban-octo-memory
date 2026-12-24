@@ -29,7 +29,11 @@ const Page = () => {
       {can(PermissionEnum.AUDIT_LOG_READ) && <p>May read the log</p>}
       <button onClick={() => save(undefined)}>Send</button>
       <button onClick={() => void signOut()}>Sign out</button>
-      <DataState {...state}>{data?.items.map((letter) => <p key={letter}>{letter}</p>)}</DataState>
+      <DataState {...state}>
+        {data?.items.map((letter) => (
+          <p key={letter}>{letter}</p>
+        ))}
+      </DataState>
     </>
   );
 };

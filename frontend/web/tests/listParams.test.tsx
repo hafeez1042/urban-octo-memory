@@ -94,6 +94,16 @@ describe("typing", () => {
     expect([box().value, state()]).toEqual(["tea pot", "search=tea pot page=1"]);
   });
 
+  it("keeps a letter typed in the very moment the search starts", () => {
+    open("/notes");
+    type("tea");
+    act(() => {
+      vi.advanceTimersByTime(300);
+      type("tea p");
+    });
+    expect(box().value).toBe("tea p");
+  });
+
   it("can be taken back to the whole list", () => {
     open("/notes?q=tea");
     type("");

@@ -22,7 +22,10 @@ interface IMicrosoft {
 }
 
 const goTo = (route: Route, address: string) =>
-  route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(address)})</script>` });
+  route.fulfill({
+    contentType: "text/html",
+    body: `<script>location.replace(${JSON.stringify(address)})</script>`,
+  });
 
 const answerSignIn = (route: Route, { person }: IMicrosoft, { searchParams }: URL) => {
   if (person === "waits") return route.fulfill({ contentType: "text/html", body: "<h1>Microsoft</h1>" });
@@ -31,7 +34,8 @@ const answerSignIn = (route: Route, { person }: IMicrosoft, { searchParams }: UR
       ? { code: "1", client_info: clientInfo }
       : {
           error: "access_denied",
-          error_description: "AADSTS65004: User declined to consent to access the app. Trace ID: 9f1c Timestamp: now",
+          error_description:
+            "AADSTS65004: User declined to consent to access the app. Trace ID: 9f1c Timestamp: now",
         };
   const fragment = new URLSearchParams({ ...answer, state: searchParams.get("state") ?? "" });
   return goTo(route, `${searchParams.get("redirect_uri")}#${fragment}`);
@@ -41,7 +45,10 @@ const answerToken = (route: Route, { tokens, expiresIn }: IMicrosoft, nonce: str
   const headers = { "access-control-allow-origin": "*" };
   if (tokens === "unreachable") return route.abort();
   if (tokens === "refused") {
-    const json = { error: "invalid_grant", error_description: "AADSTS700084: The refresh token has expired." };
+    const json = {
+      error: "invalid_grant",
+      error_description: "AADSTS700084: The refresh token has expired.",
+    };
     return route.fulfill({ status: 400, headers, json });
   }
   const now = Math.floor(Date.now() / 1000);
@@ -86,7 +93,8 @@ export const mockMicrosoft = async (page: Page, start: Partial<IMicrosoft> = {})
       return answerSignIn(route, microsoft, url);
     }
     if (url.pathname.endsWith("/token")) return answerToken(route, microsoft, nonce);
-    if (url.pathname.endsWith("/logout")) return goTo(route, url.searchParams.get("post_logout_redirect_uri") ?? "");
+    if (url.pathname.endsWith("/logout"))
+      return goTo(route, url.searchParams.get("post_logout_redirect_uri") ?? "");
     return route.fulfill({ status: 404 });
   });
   return microsoft;

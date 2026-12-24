@@ -1,15 +1,19 @@
 import type { Page } from "@playwright/test";
-import { makeId, mockCollection } from "./api";
+import type { IExampleTask } from "@repo/types/lib/schema/exampleTask";
+import type { ISerialized } from "@repo/types/lib/types.sql";
+import { makeId, mockCollection, STAMPS } from "./api";
 
-export const makeTask = (id: number, change: object = {}) => ({
+export const makeExampleTask = (
+  id: number,
+  change: Partial<ISerialized<IExampleTask>> = {},
+): ISerialized<IExampleTask> => ({
   id: makeId(id),
   title: `Task ${id}`,
   description: "",
   completed: false,
-  created_at: "2026-01-05T09:00:00.000Z",
-  updated_at: "2026-01-05T09:00:00.000Z",
+  ...STAMPS,
   ...change,
 });
 
-export const mockTasks = (page: Page, initial = [makeTask(1)]) =>
-  mockCollection(page, "/example-tasks", initial, makeTask);
+export const mockExampleTasks = (page: Page, initial = [makeExampleTask(1)]) =>
+  mockCollection(page, "/example-tasks", initial, makeExampleTask);
