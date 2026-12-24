@@ -1,7 +1,10 @@
 import fs from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ITask } from "../shared/types.ts";
 import { isAlive, startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
+
+const IS_WINDOWS = process.platform === "win32";
 
 let app: IConsole;
 beforeAll(async () => {
@@ -42,6 +45,35 @@ describe("the queue", () => {
       await stop(id);
       await app.waitFor(id, "stopped");
     }
+  });
+
+  it("does not start a task again while it is being deleted", async () => {
+    const { id } = await create("Come and go");
+    await app.waitFor(id, "done");
+    const answers = await Promise.all([
+      remove(id),
+      app.call("POST", `/tasks/${id}/resume`, { text: "More" }),
+    ]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+  });
+
+  it("treats a note without words as none", async () => {
+    const { id } = await create("be slow with words");
+    await stop(id);
+    await app.waitFor(id, "stopped");
+    expect((await app.call("POST", `/tasks/${id}/resume`, { text: "  " })).status).toBe(200);
+    expect((await app.readTask(id)).task.followUps).toEqual([]);
+    await stop(id);
+    await app.waitFor(id, "stopped");
+  });
+
+  it("keeps working when the log cannot be written", async () => {
+    const logs = path.join(app.root, ".pm/console/logs");
+    fs.rmSync(logs, { recursive: true, force: true });
+    fs.writeFileSync(logs, "in the way");
+    const { id } = await create("Quiet");
+    await app.waitFor(id, "done");
+    fs.rmSync(logs);
   });
 
   it("never uses a number twice, so an old branch is never continued by accident", async () => {
@@ -96,10 +128,13 @@ describe("closing the console", () => {
     const queued = await Promise.all(["be slow too", "waits its turn"].map(create));
     await claudeOf(queued[0] as ITask);
     await app.restart("SIGTERM");
-    if (process.platform !== "win32") await waitUntil("Claude ended", () => !isAlive(pid));
+    if (!IS_WINDOWS) await waitUntil("Claude ended", () => !isAlive(pid));
 
     const found = await app.waitFor(task.id, "needs_you");
-    expect(found.blocker).toEqual({ message: "The console was closed while this was running.", isQuestion: false });
+    expect(found.blocker).toEqual({
+      message: "The console was closed while this was running.",
+      isQuestion: false,
+    });
     expect(found.runs.map((run) => run.status)).toEqual(["stopped"]);
     // What had not started yet simply starts.
     await app.waitFor(queued[1]?.id ?? "", "done");
@@ -107,18 +142,38 @@ describe("closing the console", () => {
     await app.call("POST", `/tasks/${task.id}/resume`, { text: "Never mind the speed" });
     await app.waitFor(task.id, "done");
     const [first, second] = app.claudeCalls().filter((call) => call.cwd === task.worktree);
-    expect(second?.args).toEqual(expect.arrayContaining(["--resume", first?.args[first.args.indexOf("--session-id") + 1]]));
-    expect(second?.prompt).toMatch(/^Never mind the speed\n\nContinue the task\./);
+    expect(second?.args).toEqual(
+      expect.arrayContaining(["--resume", first?.args[first.args.indexOf("--session-id") + 1]]),
+    );
+    expect(second?.prompt).toMatch(/^The person says:\nNever mind the speed\n\nContinue the task\./);
   });
+
+  it.skipIf(IS_WINDOWS).each(["SIGINT", "SIGHUP"] as const)(
+    "does the same after %s, also when it comes twice",
+    async (signal) => {
+      const task = await create("be slow once more");
+      const { pid } = await claudeOf(task);
+      // pnpm passes Ctrl+C on, and the terminal sends it to everyone by itself.
+      await app.restart(signal, signal);
+      expect(isAlive(pid)).toBe(false);
+      await app.waitFor(task.id, "needs_you");
+      expect((await remove(task.id)).status).toBe(200);
+    },
+  );
 
   it("survives a crash halfway a line of the log", async () => {
     const { id } = await create("Cut off");
     await app.waitFor(id, "done");
-    const file = `${app.root}/.pm/console/logs/${id}.jsonl`;
-    fs.appendFileSync(file, '{"at":"2026-01-01T00:0');
+    fs.appendFileSync(path.join(app.root, ".pm/console/logs", `${id}.jsonl`), '\n{"at":"2026-01-01T00:0');
     await app.restart("SIGKILL");
     const { task, log } = await app.readTask(id);
     expect(task.status).toBe("done");
     expect(log.length).toBeGreaterThan(0);
+    // The next line is whole again.
+    await app.call("POST", `/tasks/${id}/resume`, { text: "Go on" });
+    await waitUntil("it is written", async () =>
+      (await app.readTask(id)).log.some(({ text }) => text === "Go on"),
+    );
+    await app.waitFor(id, "done");
   });
 });

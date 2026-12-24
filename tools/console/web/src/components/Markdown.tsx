@@ -17,7 +17,9 @@ const COMPONENTS: Components = {
       {children}
     </ol>
   ),
-  code: ({ children }) => <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-xs">{children}</code>,
+  code: ({ children }) => (
+    <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-xs">{children}</code>
+  ),
   pre: ({ children }) => (
     // Keyboard users need focus to scroll it.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -32,7 +34,9 @@ const COMPONENTS: Components = {
       </table>
     </div>
   ),
-  blockquote: ({ children }) => <blockquote className="border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
+  blockquote: ({ children }) => (
+    <blockquote className="border-l-2 pl-3 text-muted-foreground">{children}</blockquote>
+  ),
   a: ({ children, href }) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">
       {children}

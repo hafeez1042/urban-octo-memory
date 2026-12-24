@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import type { ILogEntry, ITask } from "../../shared/types.ts";
 
-const CONSOLE = path.resolve(import.meta.dirname, "../..");
+const DIST = path.resolve(import.meta.dirname, "../../dist");
 const FAKE_CLAUDE = path.join(import.meta.dirname, "bin");
 const POLL_MS = 100;
 const ATTEMPTS = 200;
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
@@ -32,7 +32,10 @@ export const isAlive = (pid: number) => {
 };
 
 /** Tries until `read` returns something. */
-export const waitUntil = async <T>(what: string, read: () => Promise<T | undefined | false> | T | undefined | false) => {
+export const waitUntil = async <T>(
+  what: string,
+  read: () => Promise<T | undefined | false> | T | undefined | false,
+) => {
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     const value = await read();
     if (value) return value;
@@ -50,13 +53,20 @@ export interface IClaudeCall {
   port?: string;
 }
 
+/** What projects get: the built files and nothing around them. Returns the program. */
+export const installProgram = (home: string) => {
+  const folder = path.join(home, "program");
+  fs.cpSync(DIST, folder, { recursive: true });
+  return path.join(folder, "pm-console.js");
+};
+
 export const createRepository = (root: string) => {
   fs.mkdirSync(root, { recursive: true });
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  fs.writeFileSync(path.join(root, ".gitignore"), ".pm/\n");
+  fs.writeFileSync(path.join(root, "README.md"), "A project\n");
   git("add", "-A");
   git("commit", "-qm", "start");
   return git;
@@ -67,17 +77,18 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
   const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "console-")));
   const root = path.join(home, "app");
   const claude = path.join(home, "claude");
+  const program = installProgram(home);
   const git = createRepository(root);
   seed?.({ root, claude });
   const port = await freePort();
   const url = `http://localhost:${port}`;
 
   const start = async () => {
-    const child = spawn(process.execPath, [path.join(CONSOLE, "server/main.ts")], {
+    const child = spawn(process.execPath, [program], {
+      cwd: root,
       env: {
         ...process.env,
         PATH: FAKE_CLAUDE + path.delimiter + process.env.PATH,
-        CONSOLE_ROOT: root,
         CONSOLE_PORT: String(port),
         CLAUDE_CONFIG_DIR: claude,
       },
@@ -100,11 +111,14 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     return { status: response.status, body: (await response.json()) as T };
   };
 
-  const readTask = async (id: string) => (await call<{ task: ITask; log: ILogEntry[] }>("GET", `/tasks/${id}`)).body;
+  const readTask = async (id: string) =>
+    (await call<{ task: ITask; log: ILogEntry[] }>("GET", `/tasks/${id}`)).body;
 
-  const close = async (signal: NodeJS.Signals = "SIGTERM") => {
+  const close = async (signal: NodeJS.Signals = "SIGTERM", again?: NodeJS.Signals) => {
     const exited = new Promise((resolve) => server.once("exit", resolve));
     server.kill(signal);
+    await sleep(100);
+    if (again) server.kill(again);
     await exited;
   };
 
@@ -140,14 +154,16 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
     open: async () => {
       server = await start();
     },
-    restart: async (signal?: NodeJS.Signals) => {
-      await close(signal);
+    restart: async (signal?: NodeJS.Signals, again?: NodeJS.Signals) => {
+      await close(signal, again);
       server = await start();
     },
     stop: async () => {
       if (server.exitCode === null && server.signalCode === null) await close();
       // On Windows the console is ended at once, without a chance to end what it started.
-      readCalls().filter(({ pid }) => isAlive(pid)).forEach(({ pid }) => process.kill(pid));
+      readCalls()
+        .filter(({ pid }) => isAlive(pid))
+        .forEach(({ pid }) => process.kill(pid));
       fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };

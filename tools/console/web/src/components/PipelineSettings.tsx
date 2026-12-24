@@ -1,7 +1,7 @@
-import { FormField } from "@repo/ui/patterns/Form";
-import { Button } from "@repo/ui/primitives/button";
-import { Input } from "@repo/ui/primitives/input";
-import { Textarea } from "@repo/ui/primitives/textarea";
+import { FormField } from "@ui/patterns/Form";
+import { Button } from "@ui/primitives/button";
+import { Input } from "@ui/primitives/input";
+import { Textarea } from "@ui/primitives/textarea";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
 import type { ISettings } from "../../../shared/types.ts";
@@ -15,8 +15,14 @@ export const PipelineSettings = ({ settings }: { settings: ISettings }) => {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const checks = String(form.get("checks")).split("\n").map((line) => line.trim()).filter(Boolean);
-    save.mutate({ parallel: Number(form.get("parallel")), checks }, { onSuccess: () => toast.success("Saved") });
+    const checks = String(form.get("checks"))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    save.mutate(
+      { parallel: Number(form.get("parallel")), checks },
+      { onSuccess: () => toast.success("Saved") },
+    );
   };
 
   return (
@@ -41,7 +47,6 @@ export const PipelineSettings = ({ settings }: { settings: ISettings }) => {
             {...control}
             name="checks"
             rows={5}
-            required
             className="font-mono"
             defaultValue={settings.checks.join("\n")}
           />

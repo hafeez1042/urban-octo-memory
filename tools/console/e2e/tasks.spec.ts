@@ -22,13 +22,19 @@ test("a task is built, reviewed, fixed and tested while the page is open", async
 
   // Nothing is reloaded by hand from here on.
   await expect(group(page, "In progress").getByRole("link", { name: "start bad" })).toBeVisible();
-  await expect(group(page, "In progress").getByRole("list", { name: "Pipeline" })).toContainText(/Build.*Review.*Test/);
+  await expect(group(page, "In progress").getByRole("list", { name: "Pipeline" })).toContainText(
+    /Build.*Review.*Test/,
+  );
   await expect(group(page, "Done").getByRole("link", { name: "start bad" })).toBeVisible();
 
   await page.getByRole("link", { name: "start bad" }).click();
   await expect(page).toHaveTitle("start bad");
   await expect(page.getByRole("list", { name: "Pipeline" }).getByRole("heading")).toHaveText([
-    /Build/, /Review/, /Fix/, /Review/, /Test/,
+    /Build/,
+    /Review/,
+    /Fix/,
+    /Review/,
+    /Test/,
   ]);
   await expect(run(page, "passed Fix")).toHaveAttribute("aria-expanded", "true");
   await run(page, "failed Review").click();
@@ -81,6 +87,7 @@ test("a task is stopped, continued and deleted", async ({ page }) => {
   await page.getByRole("button", { name: "Actions for be slow" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByText("No tasks yet")).toBeVisible();
   expect(failures).toEqual([]);
 });
@@ -89,7 +96,9 @@ test("failing tests show their output, and can be tried again", async ({ page, a
   const fails = `node -e "console.log('tests are red');process.exit(1)"`;
   await app.call("PATCH", "/settings", { checks: [fails] });
   await create(page, "Never green");
-  await expect(group(page, "Needs you")).toContainText("The tests still fail after 3 fixes.", { timeout: 20_000 });
+  await expect(group(page, "Needs you")).toContainText("The tests still fail after 3 fixes.", {
+    timeout: 20_000,
+  });
   await page.getByRole("link", { name: "Never green" }).click();
   await expect(page.getByText("tests are red", { exact: true })).toBeVisible();
   await app.call("PATCH", "/settings", { checks: ["node -e 0"] });
@@ -108,7 +117,7 @@ test("losing the console is shown, and nothing typed is lost", async ({ page, ap
   await page.getByRole("link", { name: "Paint" }).click();
   await page.getByLabel("Your answer").fill("use blue");
   await app.close();
-  await expect(page.getByText("The console is not running. Start it with pnpm console.")).toBeVisible();
+  await expect(page.getByText("The console is not running. Start it again in the terminal.")).toBeVisible();
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByLabel("Your answer")).toHaveValue("use blue");
 
@@ -116,4 +125,30 @@ test("losing the console is shown, and nothing typed is lost", async ({ page, ap
   await expect(page.getByText("The console is not running.")).toHaveCount(0);
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByText("Done", { exact: true })).toBeVisible();
+});
+
+test("tabs in the background leave the connection to the one in front", async ({ page, context, app }) => {
+  /** Playwright shows every tab as if it were in front. */
+  const setHidden = (tab: Page, isHidden: boolean) =>
+    tab.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, isHidden);
+
+  // A browser keeps no more than six connections to the same address.
+  for (let count = 0; count < 6; count += 1) {
+    const tab = count === 0 ? page : await context.newPage();
+    await tab.goto("/tasks");
+    await expect(tab.getByText("No tasks yet")).toBeVisible();
+    await setHidden(tab, true);
+  }
+  const front = await context.newPage();
+  await create(front, "Made in front");
+  await expect(group(front, "Done").getByRole("link", { name: "Made in front" })).toBeVisible();
+
+  await app.call("PATCH", "/settings", { parallel: 1 });
+  await setHidden(page, false);
+  await expect(group(page, "Done").getByRole("link", { name: "Made in front" })).toBeVisible({
+    timeout: 2000,
+  });
 });

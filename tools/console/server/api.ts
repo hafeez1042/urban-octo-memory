@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ZodError } from "zod";
-import { UserError } from "./errors.ts";
+import { printError, UserError } from "./errors.ts";
 import { addLiveClient } from "./live.ts";
 import { ROUTES } from "./routes.ts";
 
@@ -22,6 +22,10 @@ export const isLocalRequest = (request: IncomingMessage, port: number) => {
   return hosts.includes(host) && (!origin || hosts.some((name) => origin === `http://${name}`));
 };
 
+/** A browser names no origin when a page only loads something, such as an image, but it says it is another site. */
+const isOwnPage = ({ headers }: IncomingMessage) =>
+  ["same-origin", "none", undefined].includes(headers["sec-fetch-site"] as string | undefined);
+
 const readBody = async (request: IncomingMessage): Promise<unknown> => {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -32,7 +36,8 @@ const readBody = async (request: IncomingMessage): Promise<unknown> => {
   }
   if (size > MAX_BODY_BYTES) throw new UserError("That is too long.", 413);
   if (size === 0) return {};
-  if (!request.headers["content-type"]?.startsWith("application/json")) throw new UserError("Send JSON.", 415);
+  if (!request.headers["content-type"]?.startsWith("application/json"))
+    throw new UserError("Send JSON.", 415);
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
   } catch {
@@ -45,7 +50,7 @@ const toFailure = (error: unknown) => {
   if (error instanceof ZodError) {
     return { status: 422, message: error.issues.map((issue) => issue.message).join("\n") };
   }
-  process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+  printError(error);
   return { status: 500, message: "Something went wrong. See the terminal." };
 };
 
@@ -74,6 +79,10 @@ const dispatch = async (request: IncomingMessage, path: string) => {
 export const handleApi = (request: IncomingMessage, response: ServerResponse): boolean => {
   const [pathname = ""] = (request.url ?? "").split("?");
   if (!pathname.startsWith(`${PREFIX}/`)) return false;
+  if (!isOwnPage(request)) {
+    response.writeHead(403).end();
+    return true;
+  }
   const path = pathname.slice(PREFIX.length);
   if (path === "/live") {
     addLiveClient(response);

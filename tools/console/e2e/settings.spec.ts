@@ -32,6 +32,12 @@ test("Azure DevOps: from connecting to a pull request", async ({ page, app }) =>
     `${azure.url}/Shop/_git/web/pullrequest/7`,
   );
 
+  await page.getByLabel("Ask for a change").fill("use the word blue");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Update pull request" }).click();
+  await expect(page.getByRole("link", { name: "View pull request" })).toBeVisible();
+  expect(azure.bodies.filter((body) => "sourceRefName" in body)).toHaveLength(1);
+
   await page.goto("/settings");
   await page.getByRole("button", { name: "Actions for Azure DevOps" }).click();
   await page.getByRole("menuitem", { name: "Change" }).click();
@@ -47,6 +53,23 @@ test("Azure DevOps: from connecting to a pull request", async ({ page, app }) =>
   azure.close();
 });
 
+test("nothing waits for a slow Azure DevOps", async ({ page, app }) => {
+  const azure = await startFakeAzure(app.home);
+  await app.call("POST", "/azure/connect", {
+    organizationUrl: azure.url,
+    project: "Shop",
+    repository: "web",
+    token: TOKEN,
+  });
+  azure.setDelay(8000);
+  await page.goto("/tasks/new");
+  await expect(page.getByText("Open work items")).toBeVisible();
+  await page.getByLabel("Title").fill("Quick");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page).toHaveURL(/\/tasks$/, { timeout: 3000 });
+  azure.close();
+});
+
 test("MCP servers are added and removed", async ({ page }) => {
   await page.goto("/settings");
   const add = async (name: string, target: string) => {
@@ -59,7 +82,9 @@ test("MCP servers are added and removed", async ({ page }) => {
   };
   await add("docs", "https://mcp.example.com");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("listitem").filter({ hasText: "docs" })).toContainText("https://mcp.example.com");
+  await expect(page.getByRole("listitem").filter({ hasText: "docs" })).toContainText(
+    "https://mcp.example.com",
+  );
 
   await add("docs", "npx other");
   await expect(page.getByText("“docs” already exists.")).toBeVisible();

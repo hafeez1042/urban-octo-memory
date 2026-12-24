@@ -47,6 +47,7 @@ export const SEEDED_TASKS = {
   }),
   stopped: taskOf(4, "Remove the import", { status: "stopped", runs: runsOf("build:stopped") }),
   done: taskOf(5, "Add orders", {}),
+  changed: taskOf(6, "Add an export", { pullRequestUrl: "https://dev.azure.com/x", hasUnsentWork: true }),
 };
 
 const LOG: [number, ILogEntry["kind"], string][] = [
@@ -68,7 +69,10 @@ const PLAN: IPlanTask[] = [
 export const SEEDED_CHAT = "7f1c9a52-3b0e-4c55-9d2e-6a1f0c8b7e11";
 const CHAT: ["user" | "assistant", string][] = [
   ["user", `Why is ${LONG} slow?`],
-  ["assistant", `# Answer\n\nAn **index** is missing:\n\n\`\`\`sql\nCREATE INDEX ${LONG};\n\`\`\`\n\n1. Add it\n2. Test it`],
+  [
+    "assistant",
+    `# Answer\n\nAn **index** is missing:\n\n\`\`\`sql\nCREATE INDEX ${LONG};\n\`\`\`\n\n1. Add it\n2. Test it`,
+  ],
 ];
 
 const write = (file: string, content: string) => {
@@ -85,9 +89,16 @@ export const seed = ({ root, claude }: { root: string; claude: string }) => {
   write(path.join(pm, "console/logs/C-001.jsonl"), toLines(log));
   write(path.join(pm, "tasks.json"), JSON.stringify({ tasks: PLAN }));
   write(path.join(pm, "BLOCKED.md"), "# Decide\n\nWhich tenant?");
-  write(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers: { files: { command: "npx", args: ["-y", LONG] } } }));
+  write(
+    path.join(root, ".mcp.json"),
+    JSON.stringify({ mcpServers: { files: { command: "npx", args: ["-y", LONG] } } }),
+  );
 
   const folder = path.join(claude, "projects", root.replaceAll(/[^a-zA-Z0-9]/g, "-"));
-  const lines = CHAT.map(([type, text]) => ({ type, cwd: root, message: { content: [{ type: "text", text }] } }));
+  const lines = CHAT.map(([type, text]) => ({
+    type,
+    cwd: root,
+    message: { content: [{ type: "text", text }] },
+  }));
   write(path.join(folder, `${SEEDED_CHAT}.jsonl`), toLines(lines));
 };

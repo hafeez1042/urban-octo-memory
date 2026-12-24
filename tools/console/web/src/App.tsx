@@ -1,5 +1,5 @@
-import { AppShell } from "@repo/ui/patterns/AppShell";
-import { Toaster } from "@repo/ui/primitives/sonner";
+import { AppShell } from "@ui/patterns/AppShell";
+import { Toaster } from "@ui/primitives/sonner";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { queryClient } from "./api/queryClient";
@@ -25,7 +25,7 @@ const Pages = () => {
     <AppShell name={settings?.project ?? "Console"} navigation={NAVIGATION}>
       {!isConnected && (
         <p role="alert" className="mb-6 rounded-lg border border-warning p-3 text-sm">
-          The console is not running. Start it with pnpm console.
+          The console is not running. Start it again in the terminal.
         </p>
       )}
       <Routes>

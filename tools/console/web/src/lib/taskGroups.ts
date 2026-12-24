@@ -1,4 +1,4 @@
-import type { IStatusTone } from "@repo/ui/patterns/StatusBadge";
+import type { IStatusTone } from "@ui/patterns/StatusBadge";
 import type { ITask, ITaskStatus } from "../../../shared/types.ts";
 import { formatUntil } from "./format";
 

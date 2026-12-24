@@ -1,4 +1,4 @@
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@ui/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ILogEntry, IStageRun, ITask } from "../../../shared/types.ts";
@@ -33,7 +33,10 @@ const RunItem = ({ run, entries, isOpen, onToggle }: IRunItemProps) => {
           <span className="ml-auto text-muted-foreground tabular-nums">
             {run.finishedAt && formatDuration(run)}
           </span>
-          <ChevronDownIcon aria-hidden className={cn("size-4 text-muted-foreground", isOpen && "rotate-180")} />
+          <ChevronDownIcon
+            aria-hidden
+            className={cn("size-4 text-muted-foreground", isOpen && "rotate-180")}
+          />
         </button>
       </h2>
       {isOpen && (
@@ -47,7 +50,9 @@ const RunItem = ({ run, entries, isOpen, onToggle }: IRunItemProps) => {
 
 /** When finished, what Claude changed says more than a list of passed checks. */
 const mostUseful = ({ status, runs }: ITask) =>
-  status === "done" ? runs.findLastIndex((run) => run.stage === "build" || run.stage === "fix") : runs.length - 1;
+  status === "done"
+    ? runs.findLastIndex((run) => run.stage === "build" || run.stage === "fix")
+    : runs.length - 1;
 
 export interface IRunListProps {
   task: ITask;

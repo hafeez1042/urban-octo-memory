@@ -1,4 +1,4 @@
-import { cn } from "@repo/ui/lib/utils";
+import { cn } from "@ui/lib/utils";
 import type { ITask } from "../../../shared/types.ts";
 import { pipelineOf, STAGE_LABEL } from "../lib/pipeline";
 import { RunIcon } from "./RunIcon";

@@ -1,10 +1,10 @@
-import { ConfirmDialog } from "@repo/ui/patterns/ConfirmDialog";
-import { RowMenu } from "@repo/ui/patterns/RowMenu";
-import { Button } from "@repo/ui/primitives/button";
+import { ConfirmDialog } from "@ui/patterns/ConfirmDialog";
+import { RowMenu } from "@ui/patterns/RowMenu";
+import { Button } from "@ui/primitives/button";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { ITask } from "../../../shared/types.ts";
-import { useDeleteTask, useOpenPullRequest, useStopTask } from "../api/mutations";
+import { useDeleteTask, useSendPullRequest, useStopTask } from "../api/mutations";
 
 export const isActive = (task: ITask) => task.status === "running" || task.status === "queued";
 
@@ -17,9 +17,11 @@ export const StopTask = ({ task }: { task: ITask }) => {
   );
 };
 
+export const isSent = (task: ITask) => task.pullRequestUrl !== undefined && !task.hasUnsentWork;
+
 export const PullRequest = ({ task }: { task: ITask }) => {
-  const open = useOpenPullRequest(task.id);
-  if (task.pullRequestUrl) {
+  const send = useSendPullRequest(task.id);
+  if (isSent(task)) {
     return (
       <Button variant="outline" asChild>
         <a href={task.pullRequestUrl} target="_blank" rel="noreferrer">
@@ -28,9 +30,10 @@ export const PullRequest = ({ task }: { task: ITask }) => {
       </Button>
     );
   }
+  const label = task.pullRequestUrl ? "Update pull request" : "Create pull request";
   return (
-    <Button disabled={open.isPending} onClick={() => open.mutate()}>
-      {open.isPending ? "Creating…" : "Create pull request"}
+    <Button disabled={send.isPending} onClick={() => send.mutate()}>
+      {send.isPending ? "Sending…" : label}
     </Button>
   );
 };
@@ -40,12 +43,6 @@ export const TaskMenu = ({ task }: { task: ITask }) => {
   const deleteTask = useDeleteTask(task.id);
   const navigate = useNavigate();
 
-  const confirm = () => {
-    // Left first, or this page would try to load what is gone.
-    void navigate("/tasks");
-    deleteTask.mutate();
-  };
-
   return (
     <>
       <RowMenu label={task.title} destructive={{ label: "Delete", onSelect: () => setIsDeleting(true) }} />
@@ -54,7 +51,9 @@ export const TaskMenu = ({ task }: { task: ITask }) => {
         title={`Delete “${task.title}”?`}
         description={`Unfinished changes are lost. Finished work stays on ${task.branch}.`}
         confirmLabel="Delete"
-        onConfirm={confirm}
+        pendingLabel="Deleting…"
+        isPending={deleteTask.isPending}
+        onConfirm={() => deleteTask.mutate(undefined, { onSuccess: () => void navigate("/tasks") })}
         onClose={() => setIsDeleting(false)}
       />
     </>

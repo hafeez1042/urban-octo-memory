@@ -10,6 +10,7 @@ import type {
   IWorkItem,
 } from "../../../shared/types.ts";
 import { client } from "./client";
+import { WORK_ITEMS } from "./queryClient";
 
 export const useTasks = () =>
   useQuery({
@@ -43,7 +44,7 @@ export const useMcpServers = () =>
 
 export const useWorkItems = () =>
   useQuery({
-    queryKey: ["work-items"],
+    queryKey: [WORK_ITEMS],
     queryFn: () => client.get<IWorkItem[]>("/azure/work-items"),
     staleTime: 60_000,
   });

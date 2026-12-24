@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import fs from "node:fs";
+import * as z from "zod";
 import {
   azureInputSchema,
   connect,
@@ -10,6 +11,7 @@ import {
 } from "./azure.ts";
 import { listChats, readChat, sendMessage, stopChat } from "./chats.ts";
 import { UserError } from "./errors.ts";
+import { hasChanges } from "./git.ts";
 import { addMcpServer, listMcpServers, mcpInputSchema, removeMcpServer } from "./mcp.ts";
 import { readPlan } from "./plan.ts";
 import { removeTask, resumeTask, startNext, stopTask } from "./queue.ts";
@@ -37,11 +39,15 @@ const start = async (input: Parameters<typeof createTask>[0]) => {
   return task;
 };
 
-const createPullRequest = async (id: string) => {
+/** Also brings a pull request that is already there up to date. */
+const sendPullRequest = async (id: string) => {
   const task = getTask(id);
   if (task.status !== "done") throw new UserError("Only finished tasks can be sent.");
+  if (fs.existsSync(task.worktree) && (await hasChanges(task.worktree))) {
+    throw new UserError(`Commit your own changes in ${task.worktree} first.`);
+  }
   const pullRequestUrl = await openPullRequest(task);
-  updateTask(id, { pullRequestUrl });
+  updateTask(id, { pullRequestUrl, hasUnsentWork: false });
   return { pullRequestUrl };
 };
 
@@ -52,7 +58,7 @@ export const ROUTES: Record<string, IHandler> = {
   "POST /tasks": ({ body }) => start(newTaskSchema.parse(body)),
   "POST /tasks/:id/resume": ({ id, body }) => resumeTask(id, resumeSchema.parse(body).text || undefined),
   "POST /tasks/:id/stop": ({ id }) => stopTask(id),
-  "POST /tasks/:id/pull-request": ({ id }) => createPullRequest(id),
+  "POST /tasks/:id/pull-request": ({ id }) => sendPullRequest(id),
   "DELETE /tasks/:id": ({ id }) => removeTask(id),
 
   "GET /chats": () => listChats(),
@@ -62,7 +68,8 @@ export const ROUTES: Record<string, IHandler> = {
     sendMessage(id, messageSchema.parse(body).text);
     return { id };
   },
-  "POST /chats/:id/messages": ({ id, body }) => sendMessage(chatIdSchema.parse(id), messageSchema.parse(body).text),
+  "POST /chats/:id/messages": ({ id, body }) =>
+    sendMessage(chatIdSchema.parse(id), messageSchema.parse(body).text),
   "POST /chats/:id/stop": ({ id }) => stopChat(id),
 
   "GET /settings": () => getPublicSettings(),

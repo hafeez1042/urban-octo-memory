@@ -26,33 +26,48 @@ const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
   return result;
 };
 
-const removeFolder = (folder: string) =>
-  fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+/** Only this folder. `git worktree prune` would also forget those on a drive that is not connected now. */
+const discard = async (folder: string) => {
+  // Not left to git, which cannot remove the long paths of packages on Windows.
+  await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // Fails when git does not know the folder, which is just as good.
+  await run("git", ["worktree", "remove", "--force", folder], { cwd: ROOT });
+};
 
-/** Each task gets its own folder and branch, which is what lets tasks run side by side. */
-export const createWorktree = (folder: string, branch: string) =>
+export interface IWorktree {
+  folder: string;
+  branch: string;
+  /** The branch the work starts from. Without one, or when it is gone: whatever is checked out. */
+  base?: string;
+}
+
+/** Each task gets its own folder and branch, which lets tasks run side by side. Returns whether it is new. */
+export const createWorktree = ({ folder, branch, base }: IWorktree) =>
   inTurn(async () => {
-    if (fs.existsSync(folder)) return;
-    if (!(await exists("HEAD"))) throw new UserError("Commit something first: a task starts from the last commit.");
+    if (fs.existsSync(folder)) return false;
+    if (!(await exists("HEAD")))
+      throw new UserError("Commit something first: a task starts from the last commit.");
     // Made under another name, so a folder with the right name is always complete.
     const unfinished = `${folder}.new`;
-    await removeFolder(unfinished);
-    await git(["worktree", "prune"]);
+    await discard(unfinished);
+    await discard(folder);
+    const start = base && (await exists(`refs/heads/${base}`)) ? `refs/heads/${base}` : "HEAD";
     const isKnown = await exists(`refs/heads/${branch}`);
-    await git(["worktree", "add", ...(isKnown ? [unfinished, branch] : ["-b", branch, unfinished, "HEAD"])]);
+    const what = isKnown ? [unfinished, branch] : ["--no-track", "-b", branch, unfinished, start];
+    await git(["worktree", "add", ...what]);
     await git(["worktree", "move", unfinished, folder]);
+    return true;
   });
 
-export const removeWorktree = (folder: string) =>
-  inTurn(async () => {
-    await removeFolder(folder);
-    await git(["worktree", "prune"]);
-  });
+export const removeWorktree = (folder: string) => inTurn(() => discard(folder));
+
+/** Files that were changed and not committed. */
+export const hasChanges = async (folder: string) => (await git(["status", "--porcelain"], folder)) !== "";
 
 /** Returns false when there was nothing to commit. */
 export const commitAll = async (folder: string, message: string) => {
   await git(["add", "-A"], folder);
-  if ((await git(["status", "--porcelain"], folder)) === "") return false;
+  if (!(await hasChanges(folder))) return false;
   await git(["commit", "-m", message], folder);
   return true;
 };

@@ -1,7 +1,16 @@
+import fs from "node:fs";
 import path from "node:path";
 
-/** `CONSOLE_ROOT` points tests at a throwaway repository. */
-export const ROOT = process.env.CONSOLE_ROOT ?? path.resolve(import.meta.dirname, "../../..");
+/** The repository that holds this folder, or the folder itself when there is none. */
+const repositoryOf = (folder: string) => {
+  for (let current = folder; ; current = path.dirname(current)) {
+    if (fs.existsSync(path.join(current, ".git"))) return current;
+    if (current === path.dirname(current)) return folder;
+  }
+};
+
+/** The project: wherever the console was started in it. */
+export const ROOT = repositoryOf(process.cwd());
 export const PM_DIR = path.join(ROOT, ".pm");
 export const DATA_DIR = path.join(PM_DIR, "console");
 /** Outside the repository, so a worktree does not inherit its tooling or files. */

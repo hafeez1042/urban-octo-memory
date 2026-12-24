@@ -1,20 +1,31 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { IPlan, IPlanTask } from "../shared/types.ts";
+import * as z from "zod";
+import type { IPlan } from "../shared/types.ts";
 import { PM_DIR } from "./paths.ts";
-import { readJson } from "./store.ts";
 
-const file = (name: string) => path.join(PM_DIR, name);
+const TASKS = path.join(PM_DIR, "tasks.json");
+const BLOCKED = path.join(PM_DIR, "BLOCKED.md");
 
-/** Progress of `pnpm autobuild` / `/build`. Read only: the build agent owns these files. */
+const planSchema = z.object({
+  tasks: z.array(
+    z.object({ id: z.string(), title: z.string(), status: z.string(), blockedReason: z.string().nullish() }),
+  ),
+});
+
+let latest: IPlan | null = null;
+
+/**
+ * Progress of a build agent, in projects that have one. Read only: the agent owns these files, and may
+ * be halfway writing one. Then the plan stays as it was.
+ */
 export const readPlan = (): IPlan | null => {
-  if (!fs.existsSync(file("tasks.json"))) return null;
-  const { tasks = [] } = readJson<{ tasks?: IPlanTask[] }>(file("tasks.json"), {});
-  const { phase = "init" } = readJson<{ phase?: string }>(file("state.json"), {});
-  const blocked = fs.existsSync(file("BLOCKED.md")) ? fs.readFileSync(file("BLOCKED.md"), "utf8") : null;
-  return {
-    phase,
-    blocked,
-    tasks: tasks.map(({ id, title, status, blockedReason }) => ({ id, title, status, blockedReason })),
-  };
+  if (!fs.existsSync(TASKS)) return (latest = null);
+  try {
+    const { tasks } = planSchema.parse(JSON.parse(fs.readFileSync(TASKS, "utf8")));
+    latest = { tasks, blocked: fs.existsSync(BLOCKED) ? fs.readFileSync(BLOCKED, "utf8") : null };
+  } catch {
+    // Read again with the next request.
+  }
+  return latest;
 };

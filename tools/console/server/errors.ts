@@ -1,3 +1,7 @@
+/** For problems that are not the person's, in the terminal the console was started in. */
+export const printError = (error: unknown) =>
+  process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+
 /** A problem the person can act on; its message is shown as is. */
 export class UserError extends Error {
   readonly status: number;

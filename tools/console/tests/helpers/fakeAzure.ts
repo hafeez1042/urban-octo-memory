@@ -47,27 +47,68 @@ const WORK_ITEM = {
   },
 };
 
+const BUG = {
+  id: 43,
+  fields: {
+    "System.Title": "Total is wrong",
+    "System.WorkItemType": "Bug",
+    "System.State": "Active",
+    "Microsoft.VSTS.TCM.ReproSteps": "<div>Add two rows</div><div>Look at the total</div>",
+  },
+};
+
 const RESPONSES: [RegExp, unknown][] = [
   [/\/wit\/wiql$/, { workItems: [{ id: 42 }] }],
   [/\/wit\/workitems$/, { value: [WORK_ITEM] }],
   [/\/wit\/workitems\/42$/, WORK_ITEM],
+  [/\/wit\/workitems\/43$/, BUG],
   [/\/git\/repositories\/web$/, { name: "web", defaultBranch: "refs/heads/main" }],
-  [/\/git\/repositories\/web\/pullrequests$/, { pullRequestId: 7 }],
 ];
 
 /** Azure names no default branch until something is pushed. */
 const EMPTY_REPOSITORY: [RegExp, unknown] = [/\/git\/repositories\/web$/, { name: "web" }];
 
+interface IPullRequest {
+  pullRequestId: number;
+  sourceRefName: string;
+}
+
+const FIRST_PULL_REQUEST = 7;
+
 export const startFakeAzure = async (folder: string) => {
   const repository = path.join(folder, "web.git");
   execFileSync("git", ["init", "--bare", "-q", repository]);
   const bodies: Record<string, unknown>[] = [];
+  const open: IPullRequest[] = [];
+  let created = 0;
   let isEmpty = false;
+  let delayMs = 0;
+
+  const answerPullRequests = (response: ServerResponse, url: URL, body?: Record<string, unknown>) => {
+    const source = String(body?.sourceRefName ?? url.searchParams.get("searchCriteria.sourceRefName"));
+    const existing = open.filter((pullRequest) => pullRequest.sourceRefName === source);
+    if (!body) return response.end(JSON.stringify({ value: existing }));
+    if (existing.length > 0) {
+      return response
+        .writeHead(409)
+        .end(JSON.stringify({ message: "An active pull request already exists." }));
+    }
+    const pullRequest = { pullRequestId: FIRST_PULL_REQUEST + created, sourceRefName: source };
+    created += 1;
+    open.push(pullRequest);
+    return response.end(JSON.stringify(pullRequest));
+  };
 
   const answerApi = async (request: IncomingMessage, response: ServerResponse, url: URL) => {
     let body = "";
     for await (const chunk of request) body += String(chunk);
-    if (body) bodies.push(JSON.parse(body) as Record<string, unknown>);
+    const sent = body ? (JSON.parse(body) as Record<string, unknown>) : undefined;
+    if (sent) bodies.push(sent);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (url.pathname.endsWith("/pullrequests")) {
+      answerPullRequests(response, url, sent);
+      return;
+    }
     const match = (isEmpty ? [EMPTY_REPOSITORY] : RESPONSES).find(([pattern]) => pattern.test(url.pathname));
     response.statusCode = match ? 200 : 404;
     response.end(JSON.stringify(match?.[1] ?? { message: "No such thing" }));
@@ -86,6 +127,9 @@ export const startFakeAzure = async (folder: string) => {
     repository,
     bodies,
     setEmpty: (value: boolean) => (isEmpty = value),
+    setDelay: (ms: number) => (delayMs = ms),
+    /** As when somebody merges or abandons them. */
+    closePullRequests: () => open.splice(0),
     close: () => server.close(),
   };
 };

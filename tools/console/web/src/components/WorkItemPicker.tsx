@@ -1,5 +1,5 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { Button } from "@repo/ui/primitives/button";
+import { DataState } from "@ui/patterns/DataState";
+import { Button } from "@ui/primitives/button";
 import { useNavigate } from "react-router";
 import { useImportWorkItem } from "../api/mutations";
 import { useWorkItems } from "../api/queries";
@@ -10,8 +10,7 @@ export const WorkItemPicker = () => {
   const importItem = useImportWorkItem();
   const navigate = useNavigate();
 
-  const start = (id: number) =>
-    importItem.mutate(id, { onSuccess: () => void navigate("/tasks") });
+  const start = (id: number) => importItem.mutate(id, { onSuccess: () => void navigate("/tasks") });
 
   return (
     <DataState

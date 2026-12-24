@@ -16,7 +16,14 @@ const send = (route: string, { headers = {}, method = "GET", body = "" } = {}) =
   new Promise<http.IncomingMessage>((resolve, reject) => {
     const host = `localhost:${app.port}`;
     http
-      .request({ host: "127.0.0.1", port: app.port, path: route, method, headers: { host, ...headers }, agent: false })
+      .request({
+        host: "127.0.0.1",
+        port: app.port,
+        path: route,
+        method,
+        headers: { host, ...headers },
+        agent: false,
+      })
       .on("response", (response) => resolve(response.resume()))
       .on("error", reject)
       .end(body);
@@ -36,8 +43,21 @@ describe("who may use the console", () => {
     }
   });
 
+  it("does not load anything for another website", async () => {
+    const load = (site: string) => statusOf("/api/chats", { headers: { "sec-fetch-site": site } });
+    expect(await load("cross-site")).toBe(403);
+    expect(await load("same-site")).toBe(403);
+    expect(await load("same-origin")).toBe(200);
+    expect(await load("none")).toBe(200);
+  });
+
   it("cannot be reached from the network", async () => {
-    const outside = http.request({ host: "0.0.0.0", port: app.port, path: "/", headers: { host: "0.0.0.0" } });
+    const outside = http.request({
+      host: "0.0.0.0",
+      port: app.port,
+      path: "/",
+      headers: { host: "0.0.0.0" },
+    });
     const status = new Promise((resolve) => {
       outside.on("response", (response) => resolve(response.statusCode)).on("error", () => resolve(403));
     });
@@ -59,7 +79,9 @@ describe("what a request may contain", () => {
     // A form on another website can send text/plain without asking first.
     expect(await post("text/plain", '{"title":"x","prompt":""}')).toBe(415);
     expect(await post("application/json", "{")).toBe(400);
-    expect(await post("application/json", JSON.stringify({ title: "x", prompt: "x".repeat(5_000_000) }))).toBe(413);
+    expect(
+      await post("application/json", JSON.stringify({ title: "x", prompt: "x".repeat(5_000_000) })),
+    ).toBe(413);
   });
 
   it("must have the right shape", async () => {
@@ -71,7 +93,7 @@ describe("what a request may contain", () => {
     expect(long.body.message).toBe("That is too long. Put it in a file, and name the file here.");
     expect((await app.call("POST", "/tasks", { title: "x", prompt: "", branch: "main" })).status).toBe(422);
     expect((await app.call("PATCH", "/settings", { parallel: 99 })).status).toBe(422);
-    expect((await app.call("PATCH", "/settings", { checks: [] })).status).toBe(422);
+    expect((await app.call("PATCH", "/settings", { checks: [" "] })).status).toBe(422);
     expect((await app.call("PATCH", "/settings", { azure: { token: "x" } })).status).toBe(422);
     expect((await app.call("GET", "/chats/..%2F..%2Fetc")).status).toBe(422);
   });
@@ -96,9 +118,13 @@ describe("the saved access token", () => {
     const file = path.join(app.root, ".pm/console/settings.json");
     expect(fs.readFileSync(file, "utf8")).toContain(TOKEN);
     if (process.platform !== "win32") expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    // The project itself ignores nothing.
+    expect(app.git("status", "--porcelain", "--untracked-files=all")).toBe("");
     expect(JSON.stringify((await app.call("GET", "/settings")).body)).not.toContain(TOKEN);
     for (const suffix of ["", "?raw", "?url", "?import&raw", "?inline"]) {
-      const response = await fetch(`${app.url}/@fs${path.posix.join("/", file.replaceAll("\\", "/"))}${suffix}`);
+      const response = await fetch(
+        `${app.url}/@fs${path.posix.join("/", file.replaceAll("\\", "/"))}${suffix}`,
+      );
       expect(await response.text()).not.toContain(TOKEN);
     }
   });

@@ -1,6 +1,6 @@
-import { ConfirmDialog } from "@repo/ui/patterns/ConfirmDialog";
-import { RowMenu } from "@repo/ui/patterns/RowMenu";
-import { Button } from "@repo/ui/primitives/button";
+import { ConfirmDialog } from "@ui/patterns/ConfirmDialog";
+import { RowMenu } from "@ui/patterns/RowMenu";
+import { Button } from "@ui/primitives/button";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ISettings } from "../../../shared/types.ts";
@@ -52,7 +52,9 @@ export const AzureSettings = ({ azure, branch }: Pick<ISettings, "azure" | "bran
         title="Disconnect Azure DevOps?"
         description="The saved access token is removed from this computer."
         confirmLabel="Disconnect"
-        onConfirm={() => disconnect.mutate()}
+        pendingLabel="Disconnecting…"
+        isPending={disconnect.isPending}
+        onConfirm={() => disconnect.mutate(undefined, { onSuccess: () => setIsLeaving(false) })}
         onClose={() => setIsLeaving(false)}
       />
     </div>

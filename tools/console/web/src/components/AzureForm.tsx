@@ -1,6 +1,6 @@
-import { FormField } from "@repo/ui/patterns/Form";
-import { Button } from "@repo/ui/primitives/button";
-import { Input } from "@repo/ui/primitives/input";
+import { FormField } from "@ui/patterns/Form";
+import { Button } from "@ui/primitives/button";
+import { Input } from "@ui/primitives/input";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
 import type { ISettings } from "../../../shared/types.ts";
@@ -16,7 +16,9 @@ export const AzureForm = ({ azure, onClose }: IAzureFormProps) => {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const { token, ...rest } = Object.fromEntries(new FormData(event.currentTarget)) as unknown as IAzureInput;
+    const { token, ...rest } = Object.fromEntries(
+      new FormData(event.currentTarget),
+    ) as unknown as IAzureInput;
     connect.mutate(token ? { ...rest, token } : rest, {
       onSuccess: ({ repository }) => {
         toast.success(`Connected to ${repository}`);

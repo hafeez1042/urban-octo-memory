@@ -4,7 +4,7 @@ import { askClaude } from "./claude.ts";
 import { UserError } from "./errors.ts";
 import { announce } from "./live.ts";
 import { isInProject, ROOT } from "./paths.ts";
-import { findCandidates, readTranscript, toMessages, type ITranscriptLine } from "./transcripts.ts";
+import { findCandidates, readEnds, readLatest, toMessages, type ITranscriptLine } from "./transcripts.ts";
 
 const TITLE_LENGTH = 80;
 const VISIBLE_MESSAGES = 200;
@@ -15,9 +15,10 @@ const errors = new Map<string, string>();
 const pending = new Map<string, string>();
 
 const titleOf = (lines: ITranscriptLine[], messages: IChatMessage[]) => {
-  const aiTitle = lines.findLast((line) => line.aiTitle)?.aiTitle;
-  const question = messages.find((message) => message.role === "user")?.text ?? "";
-  return (aiTitle ?? (question.split("\n")[0] || "Untitled chat")).slice(0, TITLE_LENGTH);
+  const given = lines.findLast((line) => line.customTitle)?.customTitle;
+  const found = lines.findLast((line) => line.aiTitle)?.aiTitle;
+  const [question] = (messages.find((message) => message.role === "user")?.text ?? "").split("\n");
+  return (given || found || question || "Untitled chat").slice(0, TITLE_LENGTH);
 };
 
 interface IStoredChat {
@@ -33,12 +34,12 @@ interface IStoredChat {
 
 const known = new Map<string, IStoredChat>();
 
-/** Transcripts can be large, so one is read again only after it changed. */
+/** Read again only after it changed. */
 const inspect = ({ id, file }: { id: string; file: string }): IStoredChat => {
   const modified = fs.statSync(file).mtimeMs;
   const before = known.get(file);
   if (before?.modified === modified) return before;
-  const lines = readTranscript(file);
+  const lines = readEnds(file);
   const messages = toMessages(lines);
   const chat = {
     id,
@@ -60,7 +61,11 @@ const listStored = () =>
 
 const findStored = (id: string) => listStored().find((chat) => chat.id === id);
 
-const summarize = ({ id, title, modified }: Pick<IStoredChat, "id" | "title" | "modified">): IChatSummary => ({
+const summarize = ({
+  id,
+  title,
+  modified,
+}: Pick<IStoredChat, "id" | "title" | "modified">): IChatSummary => ({
   id,
   title,
   updatedAt: new Date(modified).toISOString(),
@@ -73,7 +78,9 @@ const summarizePending = (id: string, text: string) =>
 export const listChats = (): IChatSummary[] => {
   const stored = listStored();
   const ids = new Set(stored.map((chat) => chat.id));
-  const starting = [...pending].filter(([id]) => !ids.has(id)).map(([id, text]) => summarizePending(id, text));
+  const starting = [...pending]
+    .filter(([id]) => !ids.has(id))
+    .map(([id, text]) => summarizePending(id, text));
   return [...starting, ...stored.map(summarize)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 };
 
@@ -82,13 +89,13 @@ export const readChat = (id: string): IChat => {
   const sent = pending.get(id);
   if (!stored && !sent) throw new UserError("Chat not found", 404);
 
-  const messages = stored ? toMessages(readTranscript(stored.file)) : [];
+  const { messages, isCut } = stored ? readLatest(stored.file) : { messages: [], isCut: false };
   const isWritten = messages.findLast((message) => message.role === "user")?.text === sent;
   if (sent && !isWritten) messages.push({ role: "user", text: sent, steps: [] });
   return {
     ...(stored ? summarize(stored) : summarizePending(id, sent ?? "")),
     messages: messages.slice(-VISIBLE_MESSAGES),
-    hasEarlier: messages.length > VISIBLE_MESSAGES,
+    hasEarlier: isCut || messages.length > VISIBLE_MESSAGES,
     error: errors.get(id),
   };
 };

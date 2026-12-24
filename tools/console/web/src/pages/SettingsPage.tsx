@@ -1,5 +1,5 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
+import { DataState } from "@ui/patterns/DataState";
+import { PageHeader } from "@ui/patterns/PageHeader";
 import type { ReactNode } from "react";
 import { useSettings } from "../api/queries";
 import { AzureSettings } from "../components/AzureSettings";

@@ -1,11 +1,11 @@
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import type { IMcpServer } from "../shared/types.ts";
 import { UserError } from "./errors.ts";
 import { ROOT } from "./paths.ts";
 import { readJson, writeJson } from "./store.ts";
 
-const FILE = path.join(ROOT, ".mcp.json");
+export const MCP_FILE = path.join(ROOT, ".mcp.json");
 
 interface IMcpEntry {
   type?: string;
@@ -25,7 +25,7 @@ export const mcpInputSchema = z
   })
   .strict();
 
-const read = () => readJson<IMcpFile>(FILE, {});
+const read = () => readJson<IMcpFile>(MCP_FILE, {});
 
 export const listMcpServers = (): IMcpServer[] =>
   Object.entries(read().mcpServers ?? {}).map(([name, entry]) => ({
@@ -33,8 +33,11 @@ export const listMcpServers = (): IMcpServer[] =>
     target: entry.url ?? [entry.command, ...(entry.args ?? [])].join(" "),
   }));
 
-/** Splits on spaces and keeps quoted parts together. */
-const splitCommand = (text: string) => (text.match(/"[^"]*"|\S+/g) ?? []).map((part) => part.replaceAll('"', ""));
+const QUOTED = /"([^"]*)"|'([^']*)'/g;
+
+/** Splits on spaces, except between quotes: `--header="X: y z"` is one part. */
+const splitCommand = (text: string) =>
+  (text.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? []).map((part) => part.replaceAll(QUOTED, "$1$2"));
 
 const toEntry = (target: string): IMcpEntry => {
   if (/^https?:\/\//.test(target)) return { type: "http", url: target };
@@ -46,11 +49,13 @@ const toEntry = (target: string): IMcpEntry => {
 export const addMcpServer = ({ name, target }: z.infer<typeof mcpInputSchema>) => {
   const file = read();
   if (Object.hasOwn(file.mcpServers ?? {}, name)) throw new UserError(`“${name}” already exists.`, 409);
-  writeJson(FILE, { ...file, mcpServers: { ...file.mcpServers, [name]: toEntry(target) } });
+  writeJson(MCP_FILE, { ...file, mcpServers: { ...file.mcpServers, [name]: toEntry(target) } });
 };
 
 export const removeMcpServer = (name: string) => {
   const file = read();
-  const mcpServers = Object.fromEntries(Object.entries(file.mcpServers ?? {}).filter(([key]) => key !== name));
-  writeJson(FILE, { ...file, mcpServers });
+  const mcpServers = Object.fromEntries(
+    Object.entries(file.mcpServers ?? {}).filter(([key]) => key !== name),
+  );
+  writeJson(MCP_FILE, { ...file, mcpServers });
 };

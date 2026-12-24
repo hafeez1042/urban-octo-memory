@@ -19,7 +19,7 @@
     "autobuild": "node scripts/autobuild.mjs",
     "test:e2e:changed": "node scripts/e2e-changed.mjs",
     "test:e2e": "pnpm --recursive --workspace-concurrency=1 test:e2e",
-    "console": "turbo run build --filter=@tools/console --output-logs=errors-only && pnpm --filter @tools/console start"
+    "console": "pnpm --filter pm-console bundle && pnpm --filter pm-console start"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

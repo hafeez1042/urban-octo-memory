@@ -25,7 +25,10 @@ export const FollowUp = ({ task, isSecondary }: IFollowUpProps) => {
   return (
     <section className="space-y-3">
       {task.blocker && (
-        <p role="alert" className="rounded-lg border border-warning p-3 text-sm break-words whitespace-pre-wrap">
+        <p
+          role="alert"
+          className="rounded-lg border border-warning p-3 text-sm break-words whitespace-pre-wrap"
+        >
           {task.blocker.message}
         </p>
       )}

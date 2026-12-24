@@ -12,6 +12,11 @@ export default defineConfig({
   use: { trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },
-    { name: "mobile", use: devices["Pixel 7"], testMatch: "layout.spec.ts" },
+    // The narrowest phones that are still common.
+    {
+      name: "mobile",
+      use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } },
+      testMatch: "layout.spec.ts",
+    },
   ],
 });

@@ -17,12 +17,35 @@ const Message = ({ message }: { message: IChatMessage }) =>
     </li>
   );
 
-/** Follows new messages: the end is where the conversation goes on. */
-export const Conversation = ({ chat }: { chat: IChat }) => {
+/** How far from the end still counts as being there. */
+const NEAR = 80;
+
+/** Follows the conversation, except while the person reads further up. */
+const useFollow = (chat: IChat) => {
   const end = useRef<HTMLDivElement>(null);
+  const isAtEnd = useRef(true);
+  const scroll = () => end.current?.scrollIntoView({ block: "end" });
+
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [chat.messages.length]);
+    const onScroll = () => {
+      const { scrollHeight, scrollTop, clientHeight } = document.documentElement;
+      isAtEnd.current = scrollHeight - scrollTop - clientHeight < NEAR;
+    };
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    if (isAtEnd.current) scroll();
+  }, [chat]);
+  // What the person just sent is always shown.
+  useEffect(() => {
+    if (chat.messages.at(-1)?.role === "user") scroll();
+  }, [chat.messages]);
+  return end;
+};
+
+export const Conversation = ({ chat }: { chat: IChat }) => {
+  const end = useFollow(chat);
 
   return (
     <div className="space-y-6 pb-6">

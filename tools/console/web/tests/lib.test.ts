@@ -20,7 +20,12 @@ describe("pipelineOf", () => {
   });
 
   it("shows Fix once it was needed, and forgets results from before it", () => {
-    const runs = [run("build", "passed"), run("review", "passed"), run("test", "failed"), run("fix", "running")];
+    const runs = [
+      run("build", "passed"),
+      run("review", "passed"),
+      run("test", "failed"),
+      run("fix", "running"),
+    ];
     expect(read(...runs)).toEqual(["build:passed", "fix:running", "review:waiting", "test:waiting"]);
   });
 
@@ -40,7 +45,8 @@ describe("pipelineOf", () => {
 });
 
 describe("groupTasks", () => {
-  const task = (id: string, status: ITaskStatus, runs: IStageRun[] = []) => ({ id, status, runs, createdAt: AT }) as ITask;
+  const task = (id: string, status: ITaskStatus, runs: IStageRun[] = []) =>
+    ({ id, status, runs, createdAt: AT }) as ITask;
 
   it("puts what needs the person first and leaves empty groups out", () => {
     // As the server sends them: newest first.

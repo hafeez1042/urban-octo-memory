@@ -1,6 +1,6 @@
-import { cn } from "@repo/ui/lib/utils";
-import { LoadMore } from "@repo/ui/patterns/Pagination";
-import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
+import { cn } from "@ui/lib/utils";
+import { LoadMore } from "@ui/patterns/Pagination";
+import { StatusBadge } from "@ui/patterns/StatusBadge";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { ITask } from "../../../shared/types.ts";
@@ -11,7 +11,8 @@ import { Pipeline } from "./Pipeline";
 const ROWS = 10;
 
 const Progress = ({ task }: { task: ITask }) => {
-  if (task.status === "queued") return <span className="text-sm text-muted-foreground">{waitingFor(task)}</span>;
+  if (task.status === "queued")
+    return <span className="text-sm text-muted-foreground">{waitingFor(task)}</span>;
   if (task.status !== "done") return <Pipeline runs={task.runs} />;
   return (
     <time dateTime={finishedAt(task)} className="text-sm text-muted-foreground tabular-nums">
@@ -51,11 +52,7 @@ export const TaskGroup = ({ label, tone, tasks }: ITaskGroup) => {
           <TaskRow key={task.id} task={task} />
         ))}
       </ul>
-      <LoadMore
-        hasMore={tasks.length > limit}
-        isPending={false}
-        onLoadMore={() => setLimit(limit + ROWS)}
-      />
+      <LoadMore hasMore={tasks.length > limit} isPending={false} onLoadMore={() => setLimit(limit + ROWS)} />
     </section>
   );
 };

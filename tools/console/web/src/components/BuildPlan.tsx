@@ -1,5 +1,5 @@
-import { LoadMore } from "@repo/ui/patterns/Pagination";
-import { StatusBadge, type IStatusTone } from "@repo/ui/patterns/StatusBadge";
+import { LoadMore } from "@ui/patterns/Pagination";
+import { StatusBadge, type IStatusTone } from "@ui/patterns/StatusBadge";
 import { useState } from "react";
 import type { IPlan } from "../../../shared/types.ts";
 import { Markdown } from "./Markdown";
@@ -15,7 +15,7 @@ const STATUS: Record<string, { label: string; tone: IStatusTone }> = {
 };
 const ORDER = Object.keys(STATUS);
 
-/** Progress of `pnpm autobuild`, which keeps its own files in `.pm/`. */
+/** Progress of the project's build agent, which keeps its own files in `.pm/`. */
 export const BuildPlan = ({ plan }: { plan: IPlan }) => {
   const [limit, setLimit] = useState(ROWS);
   const tasks = plan.tasks.toSorted((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
@@ -41,7 +41,9 @@ export const BuildPlan = ({ plan }: { plan: IPlan }) => {
             <li key={task.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
               <div className="min-w-0">
                 <p className="truncate">{task.title}</p>
-                {task.blockedReason && <p className="break-words text-muted-foreground">{task.blockedReason}</p>}
+                {task.blockedReason && (
+                  <p className="break-words text-muted-foreground">{task.blockedReason}</p>
+                )}
               </div>
               <StatusBadge tone={tone}>{label}</StatusBadge>
             </li>

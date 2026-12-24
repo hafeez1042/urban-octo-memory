@@ -4,14 +4,25 @@ import path from "node:path";
 import type { IChatMessage } from "../shared/types.ts";
 import { describeStep, type IContentBlock } from "./claude.ts";
 import { ROOT, toComparable } from "./paths.ts";
-import { readJsonLines } from "./store.ts";
+import { readJsonLinesBetween } from "./store.ts";
+
+const KILOBYTE = 1024;
+/** Enough for the first question, and for the title, which Claude Code repeats now and then. */
+const EDGE = 64 * KILOBYTE;
+/** Enough for more messages than are shown. */
+const LATEST = 4 * KILOBYTE * KILOBYTE;
 
 /** Where Claude Code keeps every conversation, one folder per directory it was started in. */
-const PROJECTS_DIR = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"), "projects");
+const PROJECTS_DIR = path.join(
+  process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
+  "projects",
+);
 
 export interface ITranscriptLine {
   type: string;
   aiTitle?: string;
+  /** Given by the person. */
+  customTitle?: string;
   cwd?: string;
   isMeta?: boolean;
   isSidechain?: boolean;
@@ -24,9 +35,9 @@ const isSaid = ({ type }: ITranscriptLine) => type === "user" || type === "assis
 
 /** Whether Claude still remembers this conversation, so that it can go on. */
 export const isRemembered = (id: string | undefined): id is string =>
-  listFolders().some((name) =>
-    readJsonLines<ITranscriptLine>(path.join(PROJECTS_DIR, name, `${id}.jsonl`)).some(isSaid),
-  );
+  listFolders()
+    .map((name) => path.join(PROJECTS_DIR, name, `${id}.jsonl`))
+    .some((file) => fs.existsSync(file) && readEnds(file).some(isSaid));
 
 const PROJECT_PREFIX = toComparable(ROOT.replaceAll(/[^a-zA-Z0-9]/g, "-"));
 
@@ -41,8 +52,6 @@ export const findCandidates = () =>
         .map((entry) => ({ id: path.basename(entry, ".jsonl"), file: path.join(PROJECTS_DIR, name, entry) })),
     );
 
-export const readTranscript = (file: string) => readJsonLines<ITranscriptLine>(file);
-
 /** Drops the notes Claude Code adds around what the person typed. */
 const cleanUserText = (text: string) =>
   text.replaceAll(/<(system-reminder|local-command-[a-z]+|command-[a-z]+)>[\s\S]*?<\/\1>/g, "").trim();
@@ -51,7 +60,10 @@ const toMessage = (line: ITranscriptLine): IChatMessage | null => {
   if (line.isMeta || line.isSidechain || (line.type !== "user" && line.type !== "assistant")) return null;
   const { content = [] } = line.message ?? {};
   const blocks = typeof content === "string" ? [{ type: "text", text: content }] : content;
-  const joined = blocks.filter((block) => block.type === "text").map((block) => block.text ?? "").join("\n\n");
+  const joined = blocks
+    .filter((block) => block.type === "text")
+    .map((block) => block.text ?? "")
+    .join("\n\n");
   const text = line.type === "user" ? cleanUserText(joined) : joined.trim();
   const steps = blocks
     .filter((block) => block.type === "tool_use")
@@ -74,4 +86,23 @@ export const toMessages = (lines: ITranscriptLine[]) => {
     }
   }
   return messages;
+};
+
+const read = (file: string, start: number, end: number) =>
+  readJsonLinesBetween<ITranscriptLine>(file, start, end);
+
+/** What names a conversation is at its two ends. Between them there can be many megabytes. */
+export const readEnds = (file: string) => {
+  const { size } = fs.statSync(file);
+  const start = read(file, 0, Math.min(size, EDGE));
+  if (size <= EDGE) return start;
+  // The first question can be longer than that, such as one with a picture.
+  if (!toMessages(start).some((message) => message.role === "user")) return read(file, 0, size);
+  return [...start, ...read(file, size - EDGE, size)];
+};
+
+/** The last part of a conversation, which is where it goes on. */
+export const readLatest = (file: string) => {
+  const { size } = fs.statSync(file);
+  return { messages: toMessages(read(file, Math.max(0, size - LATEST), size)), isCut: size > LATEST };
 };

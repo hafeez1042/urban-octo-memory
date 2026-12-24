@@ -36,19 +36,22 @@ if (fs.existsSync(LIMIT)) fail(fs.readFileSync(LIMIT, "utf8"));
 
 const isReview = prompt.startsWith("Review the uncommitted changes");
 const review = () => {
+  if (prompt.includes("forget the verdict")) return "Looks fine to me.";
   const isBad = fs.existsSync("work.txt") && fs.readFileSync("work.txt", "utf8").includes("bad");
   return isBad ? "- `work.txt:1` is bad\n\n**VERDICT: FAIL**" : "Nothing to fix.\n\nVERDICT: PASS";
 };
 
 const work = () => {
   const isStillBad = prompt.includes("start bad") && !prompt.includes("Fix this");
-  fs.writeFileSync("work.txt", isStillBad ? "bad\n" : "good\n");
+  const [, word = ""] = /use the word (\w+)/.exec(prompt) ?? [];
+  fs.writeFileSync("work.txt", isStillBad ? "bad\n" : `good${word}\n`);
   return "I wrote `work.txt`.";
 };
 
 const answer = () => {
   if (isReview) return review();
-  if (prompt.includes("ask me") && !prompt.includes("use blue")) return "I am not sure.\n\nNEEDS_YOU: Which colour?";
+  if (prompt.includes("ask me") && !prompt.includes("use blue"))
+    return "I am not sure.\n\nNEEDS_YOU: Which colour?";
   if (prompt.includes("Follow CLAUDE.md")) return work();
   return `Answer to **${prompt.slice(0, 40)}**`;
 };
@@ -56,10 +59,13 @@ const answer = () => {
 record({ type: "user", message: { role: "user", content: prompt } });
 if (prompt.includes("be slow") && !isReview) await sleep(60_000);
 if (prompt.includes("break down") && !isReview) fail("Something broke");
-await sleep(150);
+await sleep(prompt.includes("take a moment") ? 1500 : 150);
 const text = answer();
 const step = { type: "tool_use", name: "Bash", input: { description: "Look around" } };
 const message = { role: "assistant", content: [step, { type: "text", text }] };
 emit({ type: "assistant", message });
 record({ type: "assistant", message });
 emit({ type: "result", is_error: false, result: text });
+// Something it had left running finished, so it went on.
+if (prompt.includes("in two parts"))
+  emit({ type: "result", is_error: false, result: "The other command finished too." });

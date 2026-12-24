@@ -1,9 +1,9 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { LoadMore } from "@repo/ui/patterns/Pagination";
-import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
-import { Button } from "@repo/ui/primitives/button";
-import { Input } from "@repo/ui/primitives/input";
+import { DataState } from "@ui/patterns/DataState";
+import { PageHeader } from "@ui/patterns/PageHeader";
+import { LoadMore } from "@ui/patterns/Pagination";
+import { StatusBadge } from "@ui/patterns/StatusBadge";
+import { Button } from "@ui/primitives/button";
+import { Input } from "@ui/primitives/input";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useChats } from "../api/queries";
@@ -47,8 +47,14 @@ export const ChatsPage = () => {
       >
         <ul className="divide-y rounded-lg border">
           {visible.slice(0, limit).map((chat) => (
-            <li key={chat.id} className="relative flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-muted/50">
-              <Link to={`/chats/${chat.id}`} className="min-w-0 truncate font-medium after:absolute after:inset-0">
+            <li
+              key={chat.id}
+              className="relative flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-muted/50"
+            >
+              <Link
+                to={`/chats/${chat.id}`}
+                className="min-w-0 truncate font-medium after:absolute after:inset-0"
+              >
                 {chat.title}
               </Link>
               {chat.isRunning ? (
@@ -61,7 +67,11 @@ export const ChatsPage = () => {
             </li>
           ))}
         </ul>
-        <LoadMore hasMore={visible.length > limit} isPending={false} onLoadMore={() => setLimit(limit + ROWS)} />
+        <LoadMore
+          hasMore={visible.length > limit}
+          isPending={false}
+          onLoadMore={() => setLimit(limit + ROWS)}
+        />
       </DataState>
     </>
   );

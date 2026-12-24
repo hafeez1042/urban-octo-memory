@@ -4,7 +4,7 @@ const request = async <T>(method: string, path: string, body?: unknown): Promise
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   }).catch(() => {
-    throw new Error("The console is not running. Start it with pnpm console.");
+    throw new Error("The console is not running. Start it again in the terminal.");
   });
   const result = (await response.json().catch(() => null)) as (T & { message?: string }) | null;
   if (!response.ok) throw new Error(result?.message ?? "Something went wrong.");

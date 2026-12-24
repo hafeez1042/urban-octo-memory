@@ -1,13 +1,24 @@
 {
-  "extends": "@repo/typescript-config/react-library.json",
+  "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "declarationMap": false,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "paths": { "@ui/*": ["./ui/*"] },
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2023",
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "shared", "web", "tests", "e2e", "*.config.ts"]
+  "include": ["server", "shared", "web", "ui", "tests", "e2e", "*.config.ts"]
 }

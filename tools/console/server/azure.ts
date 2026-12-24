@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import type { ITask, IWorkItem } from "../shared/types.ts";
 import { UserError } from "./errors.ts";
 import { currentBranch, git } from "./git.ts";
@@ -61,7 +61,9 @@ const call = async <T>(connection: IAzureConnection, path: string, body?: unknow
     throw new UserError("Azure DevOps cannot be reached. Check the organization URL.", 502);
   });
   if (SIGN_IN_STATUSES.has(response.status)) {
-    throw new UserError("Azure DevOps refused the access token. It may be wrong, expired or missing a scope.");
+    throw new UserError(
+      "Azure DevOps refused the access token. It may be wrong, expired or missing a scope.",
+    );
   }
   const result = (await response.json().catch(() => ({}))) as T & { message?: string };
   if (!response.ok) throw new UserError(result.message ?? `Azure DevOps answered ${response.status}.`);
@@ -82,7 +84,8 @@ export const connect = async ({ token, ...input }: z.infer<typeof azureInputSche
   // A saved token is never sent to another address than the one it was entered for.
   const kept = input.organizationUrl === azure.organizationUrl ? azure.token : "";
   const connection = { ...input, token: token ?? kept };
-  if (!connection.token) throw new UserError("Enter the personal access token again: the address changed.", 422);
+  if (!connection.token)
+    throw new UserError("Enter the personal access token again: the address changed.", 422);
   const { name } = await readRepository(connection);
   saveSettings({ azure: connection });
   return { repository: name };
@@ -131,10 +134,18 @@ const toPlainText = (html = "") =>
 export const readWorkItem = async (id: number) => {
   const { fields } = await call<IAzureWorkItem>(saved(), `wit/workitems/${id}`);
   const description = toPlainText(fields["System.Description"]);
+  // A bug has these in place of a description.
+  const steps = toPlainText(fields["Microsoft.VSTS.TCM.ReproSteps"]);
   const criteria = toPlainText(fields["Microsoft.VSTS.Common.AcceptanceCriteria"]);
   return {
     title: fields["System.Title"] ?? `Work item ${id}`,
-    prompt: [description, criteria && `Acceptance criteria:\n${criteria}`].filter(Boolean).join("\n\n"),
+    prompt: [
+      description,
+      steps && `Steps to reproduce:\n${steps}`,
+      criteria && `Acceptance criteria:\n${criteria}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     workItemId: id,
   };
 };
@@ -161,23 +172,38 @@ export const pushCurrentBranch = async () => {
   return { branch };
 };
 
-/** Pushes the task's branch and opens a pull request into the default branch. */
+interface IPullRequest {
+  pullRequestId: number;
+}
+
+/** The one that is still open for this branch. Azure DevOps refuses a second. */
+const findPullRequest = async (connection: IAzureConnection, path: string, sourceRefName: string) => {
+  const query = new URLSearchParams({
+    "searchCriteria.sourceRefName": sourceRefName,
+    "searchCriteria.status": "active",
+  });
+  const { value } = await call<{ value: IPullRequest[] }>(connection, `${path}?${query}`);
+  return value[0];
+};
+
+/** Pushes the task's branch, and opens a pull request into the default branch unless there is one. */
 export const openPullRequest = async (task: ITask): Promise<string> => {
   const connection = saved();
   const { defaultBranch } = await readRepository(connection);
-  if (!defaultBranch) throw new UserError("The Azure repository is empty. Push your main branch first, in Settings.");
+  if (!defaultBranch)
+    throw new UserError("The Azure repository is empty. Push your main branch first, in Settings.");
   await push(connection, task.branch);
   const repository = encodeURIComponent(connection.repository);
-  const { pullRequestId } = await call<{ pullRequestId: number }>(
-    connection,
-    `git/repositories/${repository}/pullrequests`,
-    {
-      sourceRefName: `refs/heads/${task.branch}`,
+  const path = `git/repositories/${repository}/pullrequests`;
+  const sourceRefName = `refs/heads/${task.branch}`;
+  const { pullRequestId } =
+    (await findPullRequest(connection, path, sourceRefName)) ??
+    (await call<IPullRequest>(connection, path, {
+      sourceRefName,
       targetRefName: defaultBranch,
       title: task.title,
       description: task.prompt.slice(0, DESCRIPTION_LENGTH),
       workItemRefs: task.workItemId ? [{ id: String(task.workItemId) }] : [],
-    },
-  );
+    }));
   return `${projectUrlOf(connection)}/_git/${repository}/pullrequest/${pullRequestId}`;
 };

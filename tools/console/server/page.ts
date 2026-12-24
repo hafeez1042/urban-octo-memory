@@ -2,7 +2,8 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 
-const FOLDER = path.resolve(import.meta.dirname, "../dist");
+/** Beside this file once it is built. */
+const FOLDER = path.join(import.meta.dirname, "web");
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -27,7 +28,9 @@ const readFiles = () => {
   const names = fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER, { recursive: true, encoding: "utf8" }) : [];
   return names.flatMap((name): [string, { type: string; body: Buffer }][] => {
     const type = TYPES[path.extname(name)];
-    return type ? [[`/${name.replaceAll("\\", "/")}`, { type, body: fs.readFileSync(path.join(FOLDER, name)) }]] : [];
+    return type
+      ? [[`/${name.replaceAll("\\", "/")}`, { type, body: fs.readFileSync(path.join(FOLDER, name)) }]]
+      : [];
   });
 };
 
@@ -41,6 +44,7 @@ export const servePage = (request: IncomingMessage, response: ServerResponse) =>
   const [pathname = ""] = (request.url ?? "").split("?");
   // Any other address is a screen, which the page itself finds.
   const file = files.get(pathname) ?? files.get("/index.html");
-  if (file) response.writeHead(200, { "Content-Type": file.type, "Cache-Control": "no-cache" }).end(file.body);
-  else response.writeHead(404).end("The page is not built. Start the console with: pnpm console");
+  if (file)
+    response.writeHead(200, { "Content-Type": file.type, "Cache-Control": "no-cache" }).end(file.body);
+  else response.writeHead(404).end("The page is missing. Build it with: pnpm bundle");
 };

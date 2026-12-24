@@ -1,6 +1,6 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { Button } from "@repo/ui/primitives/button";
+import { DataState } from "@ui/patterns/DataState";
+import { PageHeader } from "@ui/patterns/PageHeader";
+import { Button } from "@ui/primitives/button";
 import { Link } from "react-router";
 import { useTasks } from "../api/queries";
 import { BuildPlan } from "../components/BuildPlan";

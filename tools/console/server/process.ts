@@ -3,7 +3,9 @@ import { UserError } from "./errors.ts";
 
 export const IS_WINDOWS = process.platform === "win32";
 const MAX_OUTPUT = 200_000;
-/** How long a program gets to end by itself before it is forced to. */
+/** Asked ever more firmly to end. Only the first makes test tools close the servers they started. */
+const SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGKILL"];
+/** How long a program gets each time. */
 const GRACE_MS = 3000;
 const MINUTE_MS = 60_000;
 const running = new Set<ChildProcess>();
@@ -23,14 +25,20 @@ export interface IRunOptions {
 
 export interface IRunResult {
   code: number;
+  /** Everything it printed. */
   output: string;
+  /** Only what it printed as an error. */
+  errorOutput: string;
 }
 
 /** Signals the whole process tree: a shell or `pnpm` would otherwise leave its children running. */
 const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
   if (!child.pid) return;
   if (IS_WINDOWS) {
-    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }).on("error", () => undefined);
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }).on(
+      "error",
+      () => undefined,
+    );
     return;
   }
   try {
@@ -47,9 +55,14 @@ const force = (child: ChildProcess) => {
   child.stderr?.destroy();
 };
 
-const stop = (child: ChildProcess) => {
-  signalTree(child, "SIGTERM");
-  setTimeout(() => running.has(child) && force(child), GRACE_MS);
+const stop = (child: ChildProcess, [signal = "SIGKILL", ...firmer] = SIGNALS) => {
+  if (!running.has(child)) return;
+  if (signal === "SIGKILL") {
+    force(child);
+    return;
+  }
+  signalTree(child, signal);
+  setTimeout(stop, GRACE_MS, child, firmer);
 };
 
 /**
@@ -59,7 +72,7 @@ const stop = (child: ChildProcess) => {
 export const stopAll = async () => {
   isClosing = true;
   const ended = [...running].map((child) => new Promise((resolve) => child.once("close", resolve)));
-  running.forEach(stop);
+  running.forEach((child) => stop(child));
   await Promise.all(ended);
 };
 
@@ -85,15 +98,24 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
     const limit = options.minutes ? setTimeout(onLate, options.minutes * MINUTE_MS) : undefined;
 
     let output = "";
+    let errorOutput = "";
     let partial = "";
-    const collect = (chunk: string) => {
-      output = (output + chunk).slice(-MAX_OUTPUT);
-      const lines = (partial + chunk).split("\n");
+    const readLines = (chunk: string) => {
+      partial += chunk;
+      // One line can have megabytes, such as one with a picture.
+      if (!chunk.includes("\n")) return;
+      const lines = partial.split("\n");
       partial = lines.pop() ?? "";
-      if (options.onLine) lines.filter((line) => line.trim()).forEach(options.onLine);
+      lines.filter((line) => line.trim()).forEach((line) => options.onLine?.(line));
     };
-    child.stdout.setEncoding("utf8").on("data", collect);
-    child.stderr.setEncoding("utf8").on("data", collect);
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      output = (output + chunk).slice(-MAX_OUTPUT);
+      if (options.onLine) readLines(chunk);
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      output = (output + chunk).slice(-MAX_OUTPUT);
+      errorOutput = (errorOutput + chunk).slice(-MAX_OUTPUT);
+    });
     // The program may exit without reading its input.
     child.stdin.on("error", () => undefined).end(options.input ?? "");
 
@@ -115,7 +137,8 @@ export const run = (command: string, args: string[], options: IRunOptions): Prom
       if (isClosing) return;
       if (partial.trim()) options.onLine?.(partial);
       if (options.signal?.aborted) reject(options.signal.reason as Error);
-      else if (isLate) reject(new UserError(`“${command}” did not finish within ${options.minutes} minutes.`));
-      else resolve({ code: code ?? 1, output });
+      else if (isLate)
+        reject(new UserError(`“${command}” did not finish within ${options.minutes} minutes.`));
+      else resolve({ code: code ?? 1, output, errorOutput });
     });
   });

@@ -10,41 +10,67 @@ beforeAll(async () => {
 });
 afterAll(() => app.stop());
 
+const read = async () => (await app.call<ISettings>("GET", "/settings")).body;
+const write = (name: string, value: unknown) =>
+  fs.writeFileSync(path.join(app.root, name), typeof value === "string" ? value : JSON.stringify(value));
+
 describe("settings", () => {
   it("name the project and its branch, and survive a restart", async () => {
     await app.call("PATCH", "/settings", { parallel: 3 });
     await app.restart();
-    const { body } = await app.call<ISettings>("GET", "/settings");
-    expect(body).toMatchObject({ project: "app", branch: "main", parallel: 3 });
-    expect(body.checks).toContain("pnpm test");
+    expect(await read()).toMatchObject({ project: "app", branch: "main", parallel: 3 });
+  });
+
+  it("find the checks of the project, until others are chosen", async () => {
+    expect((await read()).checks).toEqual([]);
+    write("package.json", {
+      scripts: { test: 'echo "Error: no test specified" && exit 1', dev: "vite", lint: "x" },
+    });
+    expect((await read()).checks).toEqual(["npm run lint"]);
+    write("package.json", { scripts: { "test:e2e": "x", test: "x", build: "x", "test:e2e:changed": "x" } });
+    write("pnpm-lock.yaml", "");
+    expect((await read()).checks).toEqual(["pnpm run build", "pnpm run test", "pnpm run test:e2e:changed"]);
+
+    await app.call("PATCH", "/settings", { checks: ["make test"] });
+    expect((await read()).checks).toEqual(["make test"]);
+    await app.call("PATCH", "/settings", { checks: [] });
+    expect((await read()).checks).toEqual([]);
   });
 });
 
 describe("the build plan", () => {
-  it("shows what the build agent writes", async () => {
-    const read = async () => (await app.call<{ plan: IPlan | null }>("GET", "/tasks")).body.plan;
-    expect(await read()).toBeNull();
+  const plan = async () => (await app.call<{ plan: IPlan | null }>("GET", "/tasks")).body.plan;
 
-    const pm = path.join(app.root, ".pm");
-    const tasks = [{ id: "T1", title: "Login", status: "blocked", blockedReason: "Which tenant?" }];
-    fs.writeFileSync(path.join(pm, "tasks.json"), JSON.stringify({ tasks: [{ ...tasks[0], attempts: 2 }] }));
-    fs.writeFileSync(path.join(pm, "BLOCKED.md"), "Decide the tenant");
-    expect(await read()).toEqual({ phase: "init", blocked: "Decide the tenant", tasks });
+  it("shows what the build agent writes, also while it is writing", async () => {
+    expect(await plan()).toBeNull();
+    const task = { id: "T1", title: "Login", status: "blocked", blockedReason: "Which tenant?" };
+    write(".pm/tasks.json", { tasks: [{ ...task, attempts: 2 }] });
+    write(".pm/BLOCKED.md", "Decide the tenant");
+    const expected = { blocked: "Decide the tenant", tasks: [task] };
+    expect(await plan()).toEqual(expected);
+
+    write(".pm/tasks.json", '{ "tasks": [{ "id": "T1", "ti');
+    expect(await plan()).toEqual(expected);
+    write(".pm/tasks.json", { tasks: "many" });
+    expect(await plan()).toEqual(expected);
+    fs.rmSync(path.join(app.root, ".pm/tasks.json"));
+    expect(await plan()).toBeNull();
   });
 });
 
 describe("MCP servers", () => {
   const file = () => path.join(app.root, ".mcp.json");
+  const saved = () => JSON.parse(fs.readFileSync(file(), "utf8")) as { mcpServers: Record<string, unknown> };
   const add = (name: string, target: string) => app.call("POST", "/mcp-servers", { name, target });
 
   it("are added and removed, and the rest of the file stays", async () => {
     const other = { command: "node", args: ["other.js"], env: { KEY: "${KEY}" } };
-    fs.writeFileSync(file(), JSON.stringify({ mcpServers: { other } }));
+    write(".mcp.json", { mcpServers: { other } });
     await add("files", 'npx -y server "/my path"');
     await add("web", "https://mcp.example.com");
     expect((await add("web", "x")).status).toBe(409);
     expect((await add("not a name", "x")).status).toBe(422);
-    expect(JSON.parse(fs.readFileSync(file(), "utf8"))).toEqual({
+    expect(saved()).toEqual({
       mcpServers: {
         other,
         files: { command: "npx", args: ["-y", "server", "/my path"] },
@@ -56,8 +82,26 @@ describe("MCP servers", () => {
     expect(body.map((server) => server.name)).toEqual(["other", "files"]);
   });
 
+  it("keep quoted parts of a command together, wherever the quotes are", async () => {
+    await add("quoted", `npx x --header="X: y z" --name='a b' "" C:\\tools\\x`);
+    expect(saved().mcpServers.quoted).toEqual({
+      command: "npx",
+      args: ["x", "--header=X: y z", "--name=a b", "", "C:\\tools\\x"],
+    });
+  });
+
+  it("can be used by Claude without asking, except in a review", async () => {
+    write(".mcp.json", { mcpServers: { "my docs": { command: "node" } } });
+    const { body } = await app.call<{ id: string }>("POST", "/tasks", { title: "Read the docs", prompt: "" });
+    await app.waitFor(body.id, "done");
+    const [build, review] = app.claudeCalls();
+    expect(build?.args[build.args.indexOf("--allowedTools") + 1]).toContain("mcp__my_docs");
+    expect(build?.args[build.args.indexOf("--mcp-config") + 1]).toBe(file());
+    expect(review?.args.join()).not.toMatch(/mcp/);
+  });
+
   it("say which file is damaged, and leave it alone", async () => {
-    fs.writeFileSync(file(), "{ not json");
+    write(".mcp.json", "{ not json");
     expect((await app.call("GET", "/mcp-servers")).body.message).toContain(".mcp.json is not readable JSON");
     expect((await add("web", "x")).status).toBe(500);
     expect(fs.readFileSync(file(), "utf8")).toBe("{ not json");

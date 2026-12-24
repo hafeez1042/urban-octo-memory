@@ -16,7 +16,7 @@ const test = base.extend<object, { seeded: IConsole }>({
   baseURL: ({ seeded }, use) => use(seeded.url),
 });
 
-const { failed, question, waiting, stopped, done } = SEEDED_TASKS;
+const { failed, question, waiting, stopped, done, changed } = SEEDED_TASKS;
 const openMenu = (name: string) => async (page: Page) => {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem").last().click();
@@ -31,7 +31,14 @@ const SCREENS: { name: string; path: string; ready: string; open?: (page: Page) 
   { name: "waiting task", path: `/tasks/${waiting.id}`, ready: "Usage limit until" },
   { name: "stopped task", path: `/tasks/${stopped.id}`, ready: "Continue" },
   { name: "finished task", path: `/tasks/${done.id}`, ready: "Build" },
+  { name: "task with unsent work", path: `/tasks/${changed.id}`, ready: "Update pull request" },
   { name: "delete dialog", path: `/tasks/${done.id}`, ready: "Build", open: openMenu(done.title) },
+  {
+    name: "delete dialog of a long title",
+    path: `/tasks/${question.id}`,
+    ready: "Build",
+    open: openMenu(question.title),
+  },
   { name: "chats", path: "/chats", ready: "New chat" },
   { name: "chat", path: `/chats/${SEEDED_CHAT}`, ready: "is missing" },
   { name: "new chat", path: "/chats/new", ready: "Send" },
@@ -42,6 +49,7 @@ const SCREENS: { name: string; path: string; ready: string; open?: (page: Page) 
     ready: "Test commands",
     open: (page) => page.getByRole("button", { name: "Add server" }).click(),
   },
+  { name: "remove server dialog", path: "/settings", ready: "Test commands", open: openMenu("files") },
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -53,7 +61,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
       if (open) {
         await open(page);
-        await expect(page.getByRole("dialog").or(page.getByRole("alertdialog"))).toBeVisible();
+        const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+        for (const button of await dialog.getByRole("button").all())
+          await expect(button).toBeInViewport({ ratio: 1 });
       }
 
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -64,6 +74,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("a new chat has its input at the bottom, and nothing to scroll", async ({ page }) => {
+  await page.goto("/chats/new");
+  await expect(page.getByLabel("Message Claude")).toBeInViewport({ ratio: 1 });
+  const { height, top } = await page.evaluate(() => ({
+    height: document.documentElement.scrollHeight - window.innerHeight,
+    top: window.innerHeight - (document.querySelector("textarea")?.getBoundingClientRect().bottom ?? 0),
+  }));
+  expect(height).toBeLessThanOrEqual(0);
+  expect(top).toBeLessThan(100);
+});
 
 test("every screen can be reached and used with the keyboard", async ({ page }) => {
   await page.goto("/tasks");

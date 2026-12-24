@@ -25,7 +25,10 @@ const store = (cwd: string, lines: object[]) => {
   const id = randomUUID();
   const folder = path.join(app.home, "claude/projects", cwd.replaceAll(/[^a-zA-Z0-9]/g, "-"));
   fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(path.join(folder, `${id}.jsonl`), lines.map((line) => JSON.stringify({ cwd, ...line })).join("\n"));
+  fs.writeFileSync(
+    path.join(folder, `${id}.jsonl`),
+    lines.map((line) => JSON.stringify({ cwd, ...line })).join("\n"),
+  );
   return id;
 };
 const said = (type: "user" | "assistant", content: unknown) => ({ type, message: { content } });
@@ -67,6 +70,12 @@ describe("chats", () => {
     expect((await answered(id)).messages.at(-1)?.text).toBe("Answer to **Now quickly**");
   });
 
+  it("cannot go on when their folder was removed", async () => {
+    const id = store(path.join(app.root, "removed"), [said("user", "In a folder that is gone")]);
+    const answer = await app.call("POST", `/chats/${id}/messages`, { text: "Go on" });
+    expect(answer).toEqual({ status: 410, body: { message: "The folder of this chat was removed." } });
+  });
+
   it("say what went wrong, until the next message", async () => {
     const id = await start("Please break down");
     expect((await answered(id)).error).toBe("Claude stopped: Something broke");
@@ -78,7 +87,9 @@ describe("chats", () => {
     const id = store(app.root, [
       said("user", "<system-reminder>Internal</system-reminder>Why is it slow?"),
       { ...said("user", "Not said by a person"), isMeta: true },
-      said("assistant", [{ type: "tool_use", name: "Read", input: { file_path: path.join(app.root, "src/a.ts") } }]),
+      said("assistant", [
+        { type: "tool_use", name: "Read", input: { file_path: path.join(app.root, "src/a.ts") } },
+      ]),
       said("user", [{ type: "tool_result", content: "file" }]),
       { ...said("assistant", [{ type: "text", text: "From a helper" }]), isSidechain: true },
       said("assistant", [{ type: "text", text: "An index is missing." }]),
@@ -93,11 +104,54 @@ describe("chats", () => {
   });
 
   it("show only the latest messages of a very long one", async () => {
-    const lines = Array.from({ length: 150 }, (_, index) => [said("user", `Q${index}`), said("assistant", `A${index}`)]);
+    const lines = Array.from({ length: 150 }, (_, index) => [
+      said("user", `Q${index}`),
+      said("assistant", `A${index}`),
+    ]);
     const chat = await read(store(app.root, lines.flat()));
     expect(chat.hasEarlier).toBe(true);
     expect(chat.messages).toHaveLength(200);
     expect(chat.messages.at(-1)?.text).toBe("A149");
+  });
+
+  it("keep their name however long they are", async () => {
+    const answers = Array.from({ length: 300 }, () =>
+      said("assistant", [{ type: "text", text: "x".repeat(1000) }]),
+    );
+    const titleOf = async (...lines: object[]) => {
+      const id = store(app.root, lines);
+      return (await list()).find((chat) => chat.id === id)?.title;
+    };
+    expect(await titleOf(said("user", "How long?"), ...answers)).toBe("How long?");
+    expect(
+      await titleOf(said("user", "How long?"), ...answers, { type: "ai-title", aiTitle: "Length" }),
+    ).toBe("Length");
+    expect(
+      await titleOf({ type: "custom-title", customTitle: "Mine" }, said("user", "Q"), {
+        type: "ai-title",
+        aiTitle: "Its",
+      }),
+    ).toBe("Mine");
+    const picture = { type: "image", source: { data: "x".repeat(200_000) } };
+    expect(await titleOf(said("user", [picture, { type: "text", text: "What is this?" }]), ...answers)).toBe(
+      "What is this?",
+    );
+  });
+
+  it("show the end of one that is too long to read as a whole", async () => {
+    const big = said("user", [{ type: "tool_result", content: "x".repeat(1_000_000) }]);
+    const id = store(app.root, [
+      said("user", "Start"),
+      big,
+      big,
+      big,
+      big,
+      big,
+      said("assistant", "The end"),
+    ]);
+    const chat = await read(id);
+    expect(chat).toMatchObject({ title: "Start", hasEarlier: true });
+    expect(chat.messages).toEqual([{ role: "assistant", text: "The end", steps: [] }]);
   });
 
   it("leave out other projects, tasks, and conversations without words", async () => {
@@ -107,7 +161,7 @@ describe("chats", () => {
       store(app.root, [{ type: "queue-operation" }]),
     ];
     const { body: task } = await app.call<ITask>("POST", "/tasks", { title: "Build it", prompt: "" });
-    await app.waitFor(task.id, "needs_you");
+    await app.waitFor(task.id, "done");
     const { sessionId = "" } = (await app.readTask(task.id)).task;
 
     const ids = (await list()).map((chat) => chat.id);

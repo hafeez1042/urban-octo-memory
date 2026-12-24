@@ -1,7 +1,7 @@
-import { FormActions, FormField } from "@repo/ui/patterns/Form";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { Input } from "@repo/ui/primitives/input";
-import { Textarea } from "@repo/ui/primitives/textarea";
+import { FormActions, FormField } from "@ui/patterns/Form";
+import { PageHeader } from "@ui/patterns/PageHeader";
+import { Input } from "@ui/primitives/input";
+import { Textarea } from "@ui/primitives/textarea";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useCreateTask } from "../api/mutations";

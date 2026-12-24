@@ -1,11 +1,12 @@
-import { ConfirmDialog } from "@repo/ui/patterns/ConfirmDialog";
-import { DataState } from "@repo/ui/patterns/DataState";
-import { FormField } from "@repo/ui/patterns/Form";
-import { FormDialog } from "@repo/ui/patterns/FormDialog";
-import { RowMenu } from "@repo/ui/patterns/RowMenu";
-import { Button } from "@repo/ui/primitives/button";
-import { Input } from "@repo/ui/primitives/input";
+import { ConfirmDialog } from "@ui/patterns/ConfirmDialog";
+import { DataState } from "@ui/patterns/DataState";
+import { FormField } from "@ui/patterns/Form";
+import { FormDialog } from "@ui/patterns/FormDialog";
+import { RowMenu } from "@ui/patterns/RowMenu";
+import { Button } from "@ui/primitives/button";
+import { Input } from "@ui/primitives/input";
 import { useState, type FormEvent } from "react";
+import type { IMcpServer } from "../../../shared/types.ts";
 import { useAddMcpServer, useRemoveMcpServer } from "../api/mutations";
 import { useMcpServers } from "../api/queries";
 
@@ -45,46 +46,52 @@ const AddServer = () => {
           label="URL or command"
           hint="Saved in .mcp.json, which is committed. Write secrets as ${VARIABLE}."
         >
-          {(control) => <Input {...control} name="target" required placeholder="https://… or npx -y package" />}
+          {(control) => (
+            <Input {...control} name="target" required placeholder="https://… or npx -y package" />
+          )}
         </FormField>
       </FormDialog>
     </>
   );
 };
 
+const Server = ({ name, target }: IMcpServer) => {
+  const [isRemoving, setIsRemoving] = useState(false);
+  const remove = useRemoveMcpServer(name);
+  return (
+    <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+      <div className="min-w-0">
+        <p className="truncate font-medium">{name}</p>
+        <p className="truncate text-muted-foreground">{target}</p>
+      </div>
+      <RowMenu label={name} destructive={{ label: "Remove", onSelect: () => setIsRemoving(true) }} />
+      <ConfirmDialog
+        open={isRemoving}
+        title={`Remove “${name}”?`}
+        description="Claude can no longer use it in this project."
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        isPending={remove.isPending}
+        onConfirm={() => remove.mutate()}
+        onClose={() => setIsRemoving(false)}
+      />
+    </li>
+  );
+};
+
 export const McpSettings = () => {
   const { data: servers, isLoading, error, refetch } = useMcpServers();
-  const [removing, setRemoving] = useState<string>();
-  const remove = useRemoveMcpServer();
-
   return (
     <DataState isLoading={isLoading} error={servers ? null : error} onRetry={() => void refetch()}>
       <div className="space-y-4">
         {servers && servers.length > 0 && (
           <ul className="divide-y rounded-lg border">
             {servers.map((server) => (
-              <li key={server.name} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{server.name}</p>
-                  <p className="truncate text-muted-foreground">{server.target}</p>
-                </div>
-                <RowMenu
-                  label={server.name}
-                  destructive={{ label: "Remove", onSelect: () => setRemoving(server.name) }}
-                />
-              </li>
+              <Server key={server.name} {...server} />
             ))}
           </ul>
         )}
         <AddServer />
-        <ConfirmDialog
-          open={removing !== undefined}
-          title={`Remove “${removing}”?`}
-          description="Claude can no longer use it in this project."
-          confirmLabel="Remove"
-          onConfirm={() => removing && remove.mutate(removing)}
-          onClose={() => setRemoving(undefined)}
-        />
       </div>
     </DataState>
   );

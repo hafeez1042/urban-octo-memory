@@ -1,6 +1,6 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { Button } from "@repo/ui/primitives/button";
+import { DataState } from "@ui/patterns/DataState";
+import { PageHeader } from "@ui/patterns/PageHeader";
+import { Button } from "@ui/primitives/button";
 import { useNavigate, useParams } from "react-router";
 import { useSendMessage, useStopChat } from "../api/mutations";
 import { useChat } from "../api/queries";
@@ -28,8 +28,8 @@ export const ChatPage = () => {
   };
 
   return (
-    // As high as the window leaves, so that the input is at the bottom even when little was said.
-    <div className="flex min-h-[calc(100dvh-7.5625rem)] flex-col">
+    // As high as the header leaves, so that the input is at the bottom even when little was said.
+    <div className="flex min-h-[calc(100dvh-7.5625rem)] flex-col max-sm:min-h-[calc(100dvh-9.5625rem)]">
       <PageHeader
         title={chat?.title ?? "New chat"}
         back={{ to: "/chats", label: "Chats" }}
@@ -42,6 +42,7 @@ export const ChatPage = () => {
             label="Message Claude"
             submitLabel="Send"
             isPending={send.isPending || chat?.isRunning === true}
+            startsFocused
             onSubmit={submit}
           />
         </div>

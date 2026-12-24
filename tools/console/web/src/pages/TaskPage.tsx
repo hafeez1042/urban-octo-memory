@@ -1,12 +1,12 @@
-import { DataState } from "@repo/ui/patterns/DataState";
-import { PageHeader } from "@repo/ui/patterns/PageHeader";
-import { StatusBadge } from "@repo/ui/patterns/StatusBadge";
+import { DataState } from "@ui/patterns/DataState";
+import { PageHeader } from "@ui/patterns/PageHeader";
+import { StatusBadge } from "@ui/patterns/StatusBadge";
 import { useParams } from "react-router";
 import type { ILogEntry, ITask } from "../../../shared/types.ts";
 import { useSettings, useTask } from "../api/queries";
 import { FollowUp } from "../components/FollowUp";
 import { RunList } from "../components/RunList";
-import { isActive, PullRequest, StopTask, TaskMenu } from "../components/TaskActions";
+import { isActive, isSent, PullRequest, StopTask, TaskMenu } from "../components/TaskActions";
 import { TASK_STATUS, waitingFor } from "../lib/taskGroups";
 
 const useCanOpenPullRequest = (task?: ITask) => {
@@ -60,7 +60,7 @@ export const TaskPage = () => {
           <Details
             task={data.task}
             log={data.log}
-            hasPrimaryAction={canOpenPullRequest && !data.task.pullRequestUrl}
+            hasPrimaryAction={canOpenPullRequest && !isSent(data.task)}
           />
         )}
       </DataState>

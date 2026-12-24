@@ -35,11 +35,17 @@ export interface ITask {
   /** What the last review or test found; empty once both pass. */
   findings?: string;
   branch: string;
+  /** The branch that was checked out when the task was made, which is where it starts from. */
+  base?: string;
   worktree: string;
+  /** Whether the packages in its folder are installed. */
+  isInstalled?: boolean;
   /** The Claude conversation that builds and fixes this task, once it has started. */
   sessionId?: string;
   workItemId?: number;
   pullRequestUrl?: string;
+  /** Work that was finished after the pull request was opened, and is not in it yet. */
+  hasUnsentWork?: boolean;
   createdAt: string;
 }
 
@@ -61,7 +67,6 @@ export interface IPlanTask {
 }
 
 export interface IPlan {
-  phase: string;
   tasks: IPlanTask[];
   blocked: string | null;
 }

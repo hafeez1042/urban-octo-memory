@@ -1,8 +1,9 @@
 import path from "node:path";
-import { z } from "zod";
+import * as z from "zod";
 import type { ISettings } from "../shared/types.ts";
 import { currentBranch } from "./git.ts";
 import { ROOT } from "./paths.ts";
+import { findChecks } from "./project.ts";
 import { dataFile, readJson, writeJson } from "./store.ts";
 
 const FILE = dataFile("settings.json");
@@ -24,25 +25,27 @@ interface IStoredSettings {
 export const settingsPatchSchema = z
   .object({
     parallel: z.number().int().min(1).max(MAX_PARALLEL),
-    checks: z.array(z.string().trim().min(1).max(300)).min(1).max(20),
+    checks: z.array(z.string().trim().min(1).max(300)).max(20),
   })
   .partial()
   .strict();
 
 const NOT_CONNECTED: IAzureConnection = { organizationUrl: "", project: "", repository: "", token: "" };
 
-const DEFAULTS: IStoredSettings = {
-  parallel: 2,
-  checks: ["pnpm build", "pnpm lint", "pnpm check-types", "pnpm test", "pnpm test:e2e:changed"],
-  azure: NOT_CONNECTED,
+const DEFAULT_PARALLEL = 2;
+
+export const getSettings = (): IStoredSettings => {
+  const {
+    parallel = DEFAULT_PARALLEL,
+    checks,
+    azure = NOT_CONNECTED,
+  } = readJson<Partial<IStoredSettings>>(FILE, {});
+  return { parallel, checks: checks ?? findChecks(), azure };
 };
 
-export const getSettings = (): IStoredSettings => ({
-  ...DEFAULTS,
-  ...readJson<Partial<IStoredSettings>>(FILE, {}),
-});
-
-export const saveSettings = (patch: Partial<IStoredSettings>) => writeJson(FILE, { ...getSettings(), ...patch });
+/** Keeps only what was chosen, so the rest follows the project when that changes. */
+export const saveSettings = (patch: Partial<IStoredSettings>) =>
+  writeJson(FILE, { ...readJson<Partial<IStoredSettings>>(FILE, {}), ...patch });
 
 export const forgetAzure = () => {
   const { azure } = getSettings();

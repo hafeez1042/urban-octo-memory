@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ISettings, ITask, IWorkItem } from "../shared/types.ts";
 import { startFakeAzure, TOKEN } from "./helpers/fakeAzure.ts";
-import { startConsole, type IConsole } from "./helpers/startConsole.ts";
+import { startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
 
 let app: IConsole;
 let azure: Awaited<ReturnType<typeof startFakeAzure>>;
@@ -27,7 +27,9 @@ describe("connecting", () => {
     expect((await connect({ token: "wrong" })).body.message).toContain("refused the access token");
     expect(await settings()).toEqual({ organizationUrl: "", project: "", repository: "", hasToken: false });
 
-    expect((await connect({ organizationUrl: `${azure.url}//`, token: TOKEN })).body).toEqual({ repository: "web" });
+    expect((await connect({ organizationUrl: `${azure.url}//`, token: TOKEN })).body).toEqual({
+      repository: "web",
+    });
     expect(await settings()).toEqual({ ...connection(), hasToken: true });
 
     expect((await connect({ repository: "typo" })).body.message).toBe("No such thing");
@@ -42,7 +44,12 @@ describe("connecting", () => {
   });
 
   it("sends the token only over an encrypted connection, except to this computer", async () => {
-    for (const organizationUrl of ["http://dev.azure.example/org", "ftp://127.0.0.1", "https://me:pw@example.com", "x"]) {
+    for (const organizationUrl of [
+      "http://dev.azure.example/org",
+      "ftp://127.0.0.1",
+      "https://me:pw@example.com",
+      "x",
+    ]) {
       expect((await connect({ organizationUrl, token: TOKEN })).status).toBe(422);
     }
   });
@@ -51,7 +58,9 @@ describe("connecting", () => {
     await app.call("DELETE", "/azure/connect");
     expect(await settings()).toEqual({ ...connection(), hasToken: false });
     expect(fs.readFileSync(path.join(app.root, ".pm/console/settings.json"), "utf8")).not.toContain(TOKEN);
-    expect((await app.call("GET", "/azure/work-items")).body.message).toBe("Connect Azure DevOps in Settings first.");
+    expect((await app.call("GET", "/azure/work-items")).body.message).toBe(
+      "Connect Azure DevOps in Settings first.",
+    );
   });
 });
 
@@ -88,7 +97,47 @@ describe("working with Azure DevOps", () => {
       targetRefName: "refs/heads/main",
       workItemRefs: [{ id: "42" }],
     });
-    expect(app.git("--git-dir", azure.repository, "rev-parse", task.branch)).toBe(app.git("rev-parse", task.branch));
-    expect(fs.readFileSync(path.join(app.root, ".git/config"), "utf8")).not.toMatch(/extraHeader|Authorization/i);
+    expect(app.git("--git-dir", azure.repository, "rev-parse", task.branch)).toBe(
+      app.git("rev-parse", task.branch),
+    );
+    expect(fs.readFileSync(path.join(app.root, ".git/config"), "utf8")).not.toMatch(
+      /extraHeader|Authorization/i,
+    );
+  });
+
+  it("brings the pull request up to date after a change, and opens a new one once that is merged", async () => {
+    const { body } = await app.call<ITask>("POST", "/tasks", { title: "Round trip", prompt: "" });
+    const { branch, worktree } = await app.waitFor(body.id, "done");
+    const send = () =>
+      app.call<{ pullRequestUrl: string; message: string }>("POST", `/tasks/${body.id}/pull-request`);
+    const first = (await send()).body.pullRequestUrl;
+    const change = async (text: string) => {
+      const before = (await app.readTask(body.id)).task.runs.length;
+      await app.call("POST", `/tasks/${body.id}/resume`, { text });
+      await waitUntil("it is done again", async () => {
+        const { task } = await app.readTask(body.id);
+        return task.runs.length > before && task.status === "done";
+      });
+      return (await app.readTask(body.id)).task.hasUnsentWork;
+    };
+
+    // Claude found nothing to change, so there is nothing to send.
+    expect(await change("Look again")).toBeFalsy();
+    expect(await change("use the word blue")).toBe(true);
+    fs.writeFileSync(path.join(worktree, "mine.txt"), "By hand");
+    expect((await send()).body.message).toContain("Commit your own changes in");
+    fs.rmSync(path.join(worktree, "mine.txt"));
+    expect((await send()).body.pullRequestUrl).toBe(first);
+    expect((await app.readTask(body.id)).task.hasUnsentWork).toBe(false);
+    expect(app.git("--git-dir", azure.repository, "rev-parse", branch)).toBe(app.git("rev-parse", branch));
+
+    azure.closePullRequests();
+    expect((await send()).body.pullRequestUrl).not.toBe(first);
+  });
+
+  it("takes the steps of a bug, which has no description", async () => {
+    const { body } = await app.call<ITask>("POST", "/azure/work-items/43/import");
+    expect(body.prompt).toBe("Steps to reproduce:\nAdd two rows\nLook at the total");
+    await app.waitFor(body.id, "done");
   });
 });

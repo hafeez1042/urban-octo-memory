@@ -22,9 +22,13 @@ const Block = ({ kind, lines }: IBlock) => {
   if (kind === "text") return <Markdown>{text}</Markdown>;
   if (kind === "command") return <p className="font-mono text-xs break-words">{text}</p>;
   if (kind === "you") {
-    return <p className="w-fit rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{text}</p>;
+    return (
+      <p className="w-fit rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-wrap">{text}</p>
+    );
   }
-  return <pre className="rounded-md bg-muted p-3 font-mono text-xs break-words whitespace-pre-wrap">{text}</pre>;
+  return (
+    <pre className="rounded-md bg-muted p-3 font-mono text-xs break-words whitespace-pre-wrap">{text}</pre>
+  );
 };
 
 export interface IRunLogProps {
@@ -42,7 +46,9 @@ export const RunLog = ({ entries, isRunning }: IRunLogProps) => {
       {isRunning && latest?.kind === "step" && (
         <p className="truncate font-mono text-xs text-muted-foreground">{latest.text}</p>
       )}
-      {!isRunning && entries.length === 0 && <p className="text-sm text-muted-foreground">Nothing was recorded.</p>}
+      {!isRunning && entries.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nothing was recorded.</p>
+      )}
     </div>
   );
 };

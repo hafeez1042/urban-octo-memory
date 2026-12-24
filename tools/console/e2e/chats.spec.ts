@@ -11,6 +11,7 @@ test("a chat starts, answers and goes on", async ({ page }) => {
 
   await expect(page).toHaveURL(/\/chats\/[\w-]{36}$/);
   await expect(page.getByLabel("Message Claude")).toHaveValue("");
+  await expect(page.getByLabel("Message Claude")).toBeFocused();
   const messages = page.getByRole("list", { name: "Messages" }).locator("> li");
   await expect(messages).toHaveText([/Hello\s+there/, /1 step.*Answer to/]);
   await messages.nth(1).getByText("1 step").click();
@@ -46,7 +47,11 @@ test("what Claude writes is shown as text, never run", async ({ page }) => {
   page.on("dialog", () => outside.push("a script ran"));
   await page.goto("/chats/new");
   // The fake Claude repeats the first 40 characters.
-  for (const text of ['<img src=x onerror="alert(1)">', "![x](https://evil.example/x.png)", "[x](javascript:alert(1))"]) {
+  for (const text of [
+    '<img src=x onerror="alert(1)">',
+    "![x](https://evil.example/x.png)",
+    "[x](javascript:alert(1))",
+  ]) {
     await page.getByLabel("Message Claude").fill(text);
     await page.keyboard.press("Enter");
     await expect(page.getByText("Answer to").last()).toBeVisible();
@@ -56,4 +61,50 @@ test("what Claude writes is shown as text, never run", async ({ page }) => {
   await expect(page.getByRole("main").locator("img")).toHaveCount(0);
   await expect(page.locator('a[href^="javascript"]')).toHaveCount(0);
   expect(outside).toEqual([]);
+});
+
+test("a new answer is followed, but not while the person reads further up", async ({ page }) => {
+  const field = page.getByLabel("Message Claude");
+  const send = async (text: string) => {
+    await field.fill(text);
+    await page.keyboard.press("Enter");
+  };
+  const answerTo = (text: string) => page.getByText(`Answer to ${text}`);
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.goto("/chats/new");
+  for (const text of ["One", "Two", "Three", "Four"]) {
+    await send(text);
+    await expect(answerTo(text)).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+  }
+
+  await send("take a moment");
+  await expect(page.getByText("take a moment", { exact: true })).toBeInViewport();
+  await page.mouse.wheel(0, -2000);
+  await expect(page.getByText("One", { exact: true }).first()).toBeInViewport();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(answerTo("take a moment")).not.toBeInViewport();
+  await expect(page.getByText("One", { exact: true }).first()).toBeInViewport();
+});
+
+test("what is typed while Claude answers is kept", async ({ page, app }) => {
+  const field = page.getByLabel("Message Claude");
+  await page.goto("/chats/new");
+  await field.fill("Hello");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/chats\/[\w-]{36}$/);
+  await expect(page.getByRole("button", { name: "Send" })).toBeEnabled();
+
+  await field.fill("take a moment");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("My next question");
+  // Not sent yet: Claude is still answering.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(field).toHaveValue("My next question");
+
+  await app.close();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("The console is not running.").first()).toBeVisible();
+  await expect(field).toHaveValue("My next question");
 });

@@ -47,9 +47,10 @@ describe("a task", () => {
     const task = await app.waitFor(id, "done");
     const [build, review] = callsOf(task);
     expect(build?.args).toEqual(expect.arrayContaining(["--session-id", task.sessionId, "acceptEdits"]));
-    expect(build?.prompt).toContain("Two pairs of eyes\n\nLook twice");
-    expect(build?.port).toBe(String(4500 + Number(id.slice(2))));
-    expect(review?.args).toEqual(expect.arrayContaining(["--no-session-persistence", "Edit,Write,NotebookEdit"]));
+    expect(build?.prompt).toMatch(/^Task: Two pairs of eyes\n\nLook twice\n\nDo this task\./);
+    expect(review?.args).toEqual(
+      expect.arrayContaining(["--no-session-persistence", "Edit,Write,NotebookEdit"]),
+    );
     expect(review?.args).not.toContain("acceptEdits");
     expect(review?.prompt).toContain("Look twice");
   });
@@ -58,7 +59,11 @@ describe("a task", () => {
     const { id } = await create("start bad");
     const task = await app.waitFor(id, "done");
     expect(stagesOf(task)).toEqual([
-      "build:passed", "review:failed", "fix:passed", "review:passed", "test:passed",
+      "build:passed",
+      "review:failed",
+      "fix:passed",
+      "review:passed",
+      "test:passed",
     ]);
     expect(callsOf(task)[2]?.prompt).toContain("Fix this, at its cause:\n\n- `work.txt:1` is bad");
     expect(callsOf(task)[2]?.args).toEqual(expect.arrayContaining(["--resume", task.sessionId]));
@@ -94,7 +99,34 @@ describe("a task", () => {
     await resume(id, "use blue");
     const done = await app.waitFor(id, "done");
     expect(callsOf(done)[1]?.args).toEqual(expect.arrayContaining(["--resume", done.sessionId]));
-    expect(callsOf(done)[1]?.prompt).toMatch(/^use blue\n\nContinue the task\./);
+    expect(callsOf(done)[1]?.prompt).toMatch(/^The person says:\nuse blue\n\nContinue the task\./);
+    // The reviewer did not hear the question.
+    expect(callsOf(done)[2]?.prompt).toContain("Question: Which colour?\nAnswer: use blue");
+  });
+
+  it("asks also when Claude went on after the question", async () => {
+    const { id } = await create("Paint in two parts", "ask me first");
+    expect((await app.waitFor(id, "needs_you")).blocker).toEqual({
+      message: "Which colour?",
+      isQuestion: true,
+    });
+  });
+
+  it("never passes a review that gives no verdict", async () => {
+    const { id } = await create("forget the verdict");
+    const task = await app.waitFor(id, "needs_you");
+    expect(task.blocker?.message).toBe("The review still finds problems after 3 fixes.");
+    expect(task.findings).toBe("Looks fine to me.");
+    expect(app.git("rev-parse", task.branch)).toBe(app.git("rev-parse", "main"));
+  });
+
+  it("is never taken for a command of Claude Code", async () => {
+    const { id } = await create("/clear is slow", "/help says nothing");
+    const task = await app.waitFor(id, "done");
+    await resume(id, "/compact");
+    await waitUntil("it is done again", async () => (await app.readTask(id)).task.runs.length > 3);
+    await app.waitFor(id, "done");
+    for (const { prompt } of callsOf(task)) expect(prompt).not.toMatch(/^\s*\//);
   });
 
   it("can be changed after it is done", async () => {
@@ -107,7 +139,7 @@ describe("a task", () => {
       return current.status === "done" && current.runs.length > 3 && current;
     });
     expect(stagesOf(task).slice(3)).toEqual(["fix:passed", "review:passed", "test:passed"]);
-    expect(callsOf(task).at(-2)?.prompt).toMatch(/^make it shorter/);
+    expect(callsOf(task).at(-2)?.prompt).toMatch(/^The person says:\nmake it shorter/);
     expect(task.todo).toBeUndefined();
   });
 

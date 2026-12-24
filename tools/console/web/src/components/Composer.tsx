@@ -1,6 +1,6 @@
-import { Button } from "@repo/ui/primitives/button";
-import { Textarea } from "@repo/ui/primitives/textarea";
-import { useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
+import { Button } from "@ui/primitives/button";
+import { Textarea } from "@ui/primitives/textarea";
+import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 
 export interface IComposerProps {
   label: string;
@@ -10,34 +10,47 @@ export interface IComposerProps {
   isOptional?: boolean;
   /** When the page has another primary button. */
   isSecondary?: boolean;
+  /** When typing is what the page is for. */
+  startsFocused?: boolean;
   onSubmit: (text: string) => Promise<unknown>;
 }
 
-/** Enter sends, Shift+Enter starts a new line. The text stays until it was accepted. */
+/** Enter sends, Shift+Enter starts a new line. */
 export const Composer = (props: IComposerProps) => {
-  const { label, submitLabel, isPending, isOptional = false, isSecondary = false, onSubmit } = props;
+  const {
+    label,
+    submitLabel,
+    isPending,
+    isOptional = false,
+    isSecondary = false,
+    startsFocused,
+    onSubmit,
+  } = props;
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (startsFocused) field.current?.focus({ preventScroll: true });
+  }, [startsFocused]);
 
-  const send = async (event: SyntheticEvent) => {
+  const send = (event: SyntheticEvent) => {
     event.preventDefault();
     if (isPending) return;
-    if (!isOptional && text.trim() === "") {
+    const sent = text.trim();
+    if (!isOptional && sent === "") {
       field.current?.focus();
       return;
     }
-    await onSubmit(text.trim()).then(
-      () => setText(""),
-      () => undefined,
-    );
+    setText("");
+    // Not accepted: it comes back, before what was typed in the meantime.
+    onSubmit(sent).catch(() => setText((typed) => [sent, typed].filter(Boolean).join("\n")));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) void send(event);
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
   };
 
   return (
-    <form onSubmit={(event) => void send(event)} className="flex items-end gap-2">
+    <form onSubmit={send} className="flex items-end gap-2">
       <Textarea
         ref={field}
         rows={1}

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { IRunStatus, IStage, ITask } from "../shared/types.ts";
 import { askClaude, describeStep, type IContentBlock } from "./claude.ts";
 import { Question, UsageLimit, UserError } from "./errors.ts";
 import { commitAll, createWorktree } from "./git.ts";
+import { reservePorts } from "./ports.ts";
 import { run } from "./process.ts";
+import { packageManagerOf } from "./project.ts";
 import { QUESTION, REVIEW_RULES, toReadable, VERDICT, WORK_RULES } from "./prompts.ts";
 import { getSettings } from "./settings.ts";
 import { appendLog, getTask, readLog, updateTask } from "./tasks.ts";
@@ -13,20 +13,25 @@ import { isRemembered } from "./transcripts.ts";
 
 const MAX_FIXES = 3;
 const OUTPUT_LENGTH = 6000;
-/** Each task tests its own web server, so parallel tasks need different ports. */
-const E2E_BASE_PORT = 4500;
 const COMMAND_MINUTES = 60;
 const CLAUDE_MINUTES = 180;
 
 const paragraphs = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join("\n\n");
 
+/** Text of the person never comes first in a prompt: Claude takes one that starts with a slash for a command. */
 const describeTask = ({ title, prompt, followUps }: ITask) =>
-  paragraphs(title, prompt, followUps.length > 0 && `The person added later:\n${followUps.join("\n")}`);
+  paragraphs(
+    `Task: ${title}`,
+    prompt,
+    followUps.length > 0 && `The person added later:\n${followUps.join("\n")}`,
+  );
+const quoteNew = ({ todo }: ITask) => todo && `The person says:\n${todo}`;
 
 /** One task, from an empty folder to a commit on its own branch. */
 export class Pipeline {
   private readonly id: string;
   private readonly signal: AbortSignal;
+  private port = 0;
 
   constructor(id: string, signal: AbortSignal) {
     this.id = id;
@@ -34,6 +39,16 @@ export class Pipeline {
   }
 
   execute = async () => {
+    const { first, release } = await reservePorts();
+    this.port = first;
+    try {
+      await this.work();
+    } finally {
+      await release();
+    }
+  };
+
+  private work = async () => {
     const { runs, todo } = this.task();
     const isBuilt = runs.some((item) => item.stage === "build" && item.status === "passed");
     if (!isBuilt) await this.build();
@@ -48,26 +63,28 @@ export class Pipeline {
       }
       await this.fix();
     }
-    const { worktree, title } = this.task();
-    await commitAll(worktree, `feat(${this.id}): ${title}`);
+    const { worktree, title, pullRequestUrl } = this.task();
+    const isChanged = await commitAll(worktree, `feat(${this.id}): ${title}`);
+    if (isChanged && pullRequestUrl) updateTask(this.id, { hasUnsentWork: true });
   };
 
   private task = () => getTask(this.id);
 
   private build = () =>
     this.stage("build", async () => {
-      const { title, prompt, todo, sessionId } = this.task();
-      const isStarted = isRemembered(sessionId);
-      const said = isStarted ? todo : paragraphs(prompt || title, todo);
-      this.quote(said);
-      await this.askBuilder(isStarted ? paragraphs(todo, "Continue the task.") : "Do this task.");
+      const task = this.task();
+      const isStarted = isRemembered(task.sessionId);
+      this.quote(isStarted ? task.todo : paragraphs(task.prompt || task.title, task.todo));
+      await this.askBuilder(isStarted ? paragraphs(quoteNew(task), "Continue the task.") : "Do this task.");
     });
 
   private fix = () =>
     this.stage("fix", async () => {
-      const { todo, findings } = this.task();
-      this.quote(todo);
-      await this.askBuilder(paragraphs(todo, findings && `Fix this, at its cause:\n\n${findings}`));
+      const task = this.task();
+      this.quote(task.todo);
+      await this.askBuilder(
+        paragraphs(quoteNew(task), task.findings && `Fix this, at its cause:\n\n${task.findings}`),
+      );
     });
 
   /** Both have to pass. What they find is kept on the task, for the next fix. */
@@ -81,7 +98,7 @@ export class Pipeline {
     this.stage("review", async () => {
       const task = this.task();
       const answer = await askClaude({
-        prompt: `${REVIEW_RULES}\n\nTask: ${describeTask(task)}`,
+        prompt: paragraphs(REVIEW_RULES, describeTask(task)),
         cwd: task.worktree,
         readOnly: true,
         signal: this.signal,
@@ -92,9 +109,11 @@ export class Pipeline {
       return isPassed ? null : toReadable(answer) || "The reviewer gave no reason.";
     });
 
-  private test = () =>
-    this.stage("test", async () => {
-      for (const command of getSettings().checks) {
+  private test = () => {
+    const { checks } = getSettings();
+    if (checks.length === 0) return null;
+    return this.stage("test", async () => {
+      for (const command of checks) {
         this.log("command", command);
         const { code, output } = await this.runCommand(command, { CI: "1" });
         if (code !== 0) {
@@ -104,6 +123,7 @@ export class Pipeline {
       }
       return null;
     });
+  };
 
   private askBuilder = async (request: string) => {
     const { sessionId } = this.task();
@@ -138,24 +158,28 @@ export class Pipeline {
     return { code, output: output.trim().slice(-OUTPUT_LENGTH) };
   };
 
-  private env = () => ({ TURBO_UI: "false", E2E_PORT: String(E2E_BASE_PORT + Number(this.id.slice(2))) });
+  private env = () => ({ TURBO_UI: "false", E2E_PORT: String(this.port) });
 
-  /** The folder and its dependencies. Normally there already, except the first time. */
+  /** The folder and its packages. Normally there already, except the first time. */
   private prepare = async () => {
-    const { worktree, branch } = this.task();
-    await createWorktree(worktree, branch);
-    const has = (name: string) => fs.existsSync(path.join(worktree, name));
-    if (!has("pnpm-lock.yaml") || has("node_modules")) return;
-    const command = "pnpm install --frozen-lockfile --prefer-offline";
-    this.log("command", command);
-    const { code, output } = await this.runCommand(command);
+    const { worktree, branch, base } = this.task();
+    // Remembered here, because a folder with packages may be left by an installation that was cut short.
+    if (await createWorktree({ folder: worktree, branch, base })) updateTask(this.id, { isInstalled: false });
+    const { install } = packageManagerOf(worktree) ?? {};
+    if (!install || this.task().isInstalled) return;
+    this.log("command", install);
+    const { code, output } = await this.runCommand(install);
+    updateTask(this.id, { isInstalled: code === 0 });
     if (code === 0) return;
     this.log("output", output);
-    throw new UserError("Installing the dependencies failed.");
+    throw new UserError("Installing the packages failed.");
   };
 
   /** Runs one stage and records how it went. `work` returns what has to be fixed, if anything. */
-  private stage = async (stage: IStage, work: () => Promise<string | null | void>): Promise<string | null> => {
+  private stage = async (
+    stage: IStage,
+    work: () => Promise<string | null | void>,
+  ): Promise<string | null> => {
     this.signal.throwIfAborted();
     const startedAt = new Date().toISOString();
     updateTask(this.id, { runs: [...this.task().runs, { stage, status: "running", startedAt }] });
