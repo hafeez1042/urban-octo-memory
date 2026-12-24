@@ -2,9 +2,11 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { requestContext } from "@repo/backend/lib/context/requestContext";
 import { logger } from "@repo/backend/lib/helpers/logger";
-import { app, devToken, signInAs } from "../helpers/client";
+import { app, devToken, MISSING_ID, signInAs } from "../helpers/client";
 import { useLogs } from "../helpers/logs";
+import { Note, noteRepository, useNotes } from "../helpers/notes";
 
+useNotes();
 const logs = useLogs();
 
 describe("the log", () => {
@@ -13,6 +15,7 @@ describe("the log", () => {
     const entries = logs.entries().filter((entry) => entry.message === "request");
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
+      actorId: response.body.data.id,
       level: "info",
       method: "GET",
       path: "/api/v1/me",
@@ -70,6 +73,31 @@ describe("the log", () => {
       headers: { Authorization: "[redacted]", accept: "json" },
       url: "postgres://app:[redacted]@db/app",
     });
+  });
+
+  it("names the rule of the database that refused a row, but not the values", async () => {
+    const twice = [1, 2].map(() => ({ id: MISSING_ID, title: "Private title" }));
+    logger.warn("refused", { error: await Note.bulkCreate(twice).catch((error: unknown) => error) });
+    expect(logs.text()).toContain("test_notes_pkey");
+
+    const rows = [{ title: "Private title" }, { title: null as never }];
+    logger.warn("refused", { error: await noteRepository.bulkCreate(rows).catch((error: unknown) => error) });
+    expect(logs.text()).toContain("TestNote.title cannot be null");
+    expect(logs.text()).not.toMatch(new RegExp(`Private|${MISSING_ID}`));
+  });
+
+  it("shows the first of many errors in one, and survives errors that cause each other", () => {
+    const many = Array.from({ length: 1000 }, (_, index) => new Error(`row ${index}.`));
+    logger.error("import", { error: new AggregateError(many) });
+    expect(logs.text()).toContain("row 4.");
+    expect(logs.text()).not.toContain("row 5.");
+    expect(logs.text()).toContain("and 995 more");
+
+    const [first, second] = [new Error("chicken"), new Error("egg")];
+    first.cause = second;
+    second.cause = first;
+    logger.error("odd", { error: first });
+    expect(logs.text()).toMatch(/Error: chicken[^]*Caused by: Error: egg/);
   });
 
   it("cannot be forged with a line break", () => {

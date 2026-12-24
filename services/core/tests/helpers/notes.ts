@@ -50,7 +50,7 @@ Note.init(
       },
     },
   } as Parameters<typeof Note.init>[0],
-  { sequelize, tableName: "test_notes" },
+  { sequelize, modelName: "TestNote", tableName: "test_notes" },
 );
 Note.belongsTo(Note, { as: "parent", foreignKey: "parent_id" });
 
@@ -68,8 +68,8 @@ class NoteRepository extends BaseRepository<INote> {
     return { created_by: requestContext.actorId() };
   }
 
-  protected override getIncludes() {
-    return [{ model: Note, as: "parent" }];
+  protected override getRelated() {
+    return { parent: this };
   }
 }
 
@@ -79,7 +79,7 @@ class NoteFeedRepository extends NoteRepository {
 
 class NoteService extends BaseServices<INote> {
   constructor(repository: BaseRepository<INote>) {
-    super(repository, { eventPrefix: "note" });
+    super(repository, { eventPrefix: "test_note" });
   }
 }
 export const noteRepository = new NoteRepository();
@@ -121,10 +121,10 @@ const buildRoutes = (service: NoteService) => {
 const dropTable = () => sequelize.query("DROP TABLE IF EXISTS test_notes");
 const userColumn = "uuid REFERENCES users ON DELETE SET NULL";
 
-/** Adds `/notes` (offset pages) and `/note-feed` (cursor pages) to the API of this test file. */
+/** Adds `/test-notes` (offset pages) and `/test-note-feed` (cursor pages) to the API of this test file. */
 export const useNotes = () => {
-  routes.use("/notes", buildRoutes(noteService));
-  routes.use("/note-feed", buildRoutes(new NoteService(new NoteFeedRepository())));
+  routes.use("/test-notes", buildRoutes(noteService));
+  routes.use("/test-note-feed", buildRoutes(new NoteService(new NoteFeedRepository())));
 
   beforeAll(async () => {
     await dropTable();

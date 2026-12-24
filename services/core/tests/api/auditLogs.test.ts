@@ -10,23 +10,23 @@ useNotes();
 const alice = signInAs("alice");
 const admin = signInAs("root", UserRoleEnum.ADMIN);
 
-const addNote = (title: string) => alice.post("/notes").send({ title });
+const addNote = (title: string) => alice.post("/test-notes").send({ title });
 
 describe("audit log", () => {
   it("records who changed what in which request, without the values", async () => {
     const { id } = (await addNote("Private")).body.data;
     await alice
-      .patch(`/notes/${id}`)
+      .patch(`/test-notes/${id}`)
       .set("X-Request-Id", "trace-7")
       .send({ title: "Private 2", pages: null });
-    await admin.delete(`/notes/${id}`);
+    await admin.delete(`/test-notes/${id}`);
     const aliceId = (await alice.get("/me")).body.data.id;
 
     const response = await admin.list("/audit-logs", { filter: { entity_id: { eq: id } } });
     expect(response.body.data).toMatchObject([
-      { event: "note.deleted", actor_name: "root", changed: [] },
-      { event: "note.updated", changed: ["title"], actor_id: aliceId, request_id: "trace-7" },
-      { event: "note.created", actor_name: "alice", actor_id: aliceId, changed: [] },
+      { event: "test_note.deleted", actor_name: "root", changed: [] },
+      { event: "test_note.updated", changed: ["title"], actor_id: aliceId, request_id: "trace-7" },
+      { event: "test_note.created", actor_name: "alice", actor_id: aliceId, changed: [] },
     ]);
     expect(JSON.stringify(response.body)).not.toContain("Private");
   });

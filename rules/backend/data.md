@@ -15,6 +15,8 @@
 - `getScope()` is mandatory. It returns the condition for rows this person may see, and applies to every read,
   count, update and delete. Return `undefined` only when the permission really covers everything, and say why.
 - Never filter by scope after the query: totals would leak.
+- `getRelated()` names the repositories of related records (`{ customer: customerRepository }`), so `expand` follows
+  their scope too.
 - `getSearchQuery(text)` says what `q` searches.
 - Clients can filter and sort only by model columns, with values of the column's type (422 otherwise). Raw SQL uses
   replacements, never string building.

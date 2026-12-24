@@ -46,6 +46,13 @@ describe("configuration", () => {
     },
   );
 
+  it("takes an empty value for one that is not set", () => {
+    const empty = { PORT: "", ENTRA_AUDIENCE: "", CORS_ORIGIN: "", LOG_LEVEL: "" };
+    expect(parseEnv({ ...LOCAL, ...empty })).toEqual(parseEnv(LOCAL));
+    expect(problemsOf({ ...PRODUCTION, DATABASE_SSL: "" })).toContain("DATABASE_SSL: required in production");
+    expect(problemsOf({ ...PRODUCTION, AUTH_MODE: "", ENTRA_TENANT_ID: "" })).toContain("ENTRA_TENANT_ID");
+  });
+
   it("stops production with the development sign-in, whatever else is set", () => {
     expect(problemsOf({ ...PRODUCTION, AUTH_MODE: "dev" })).toContain(
       "AUTH_MODE: dev is refused in production",
@@ -87,26 +94,59 @@ describe("configuration", () => {
 });
 
 describe("an encrypted database connection", () => {
+  const addressWith = (options: string) => `${PRODUCTION.DATABASE_URL}?${options}`;
+
   /** Both read the environment while they load, so each value gets its own process. */
-  const read = async (DATABASE_SSL: string | undefined) => {
+  const read = async (DATABASE_SSL: string | undefined, DATABASE_URL = PRODUCTION.DATABASE_URL) => {
     const script = `
       const { sequelize } = require("./src/config/database.ts");
       const cli = require("./src/config/sequelize-cli.cjs").production;
       console.log(JSON.stringify([sequelize.options.dialectOptions.ssl, cli.dialectOptions.ssl]));`;
     const args = ["--require", "ts-node/register/transpile-only", "--eval", script];
     const NODE_ENV = DATABASE_SSL === undefined ? "development" : "production";
-    const environment = { ...process.env, ...PRODUCTION, AUTH_MODE: "entra", NODE_ENV, DATABASE_SSL };
+    const values = { ...PRODUCTION, AUTH_MODE: "entra", NODE_ENV, DATABASE_SSL, DATABASE_URL };
+    const environment = { ...process.env, ...values };
     const { stdout } = await promisify(execFile)(process.execPath, args, { env: environment });
     return JSON.parse(stdout) as unknown;
   };
 
   it("checks the server's certificate, in the API and in migrations", async () => {
-    const [on, other, off, unset] = await Promise.all(["true", "1", "false", undefined].map(read));
+    const [on, other, off, unset] = await Promise.all(
+      ["true", "1", "false", undefined].map((value) => read(value)),
+    );
     const checked = [{ rejectUnauthorized: true }, { rejectUnauthorized: true }];
     expect([on, other]).toEqual([checked, checked]);
     expect([off, unset]).toEqual([
       [null, null],
       [null, null],
     ]);
+  });
+
+  it.each([
+    "sslmode=disable",
+    "sslmode=no-verify",
+    "ssl=false",
+    "a=b&ssl=0",
+    "sslmode=require&uselibpqcompat=true",
+  ])("is not switched off by %s in the address", async (options) => {
+    const DATABASE_URL = addressWith(options);
+    expect(problemsOf({ ...PRODUCTION, DATABASE_URL })).toContain("DATABASE_URL: switches off the check");
+    expect(parseEnv({ ...LOCAL, DATABASE_URL }).DATABASE_URL).toBe(DATABASE_URL);
+  });
+
+  it("may be asked for in the address too, and then the certificate is still checked", async () => {
+    for (const options of ["sslmode=require", "sslmode=verify-full", "ssl=true", "ssl=1"]) {
+      expect(parseEnv({ ...PRODUCTION, DATABASE_URL: addressWith(options) }).DATABASE_SSL).toBe(true);
+    }
+    const [api] = (await read("true", addressWith("sslmode=require"))) as [object];
+    expect(api).not.toHaveProperty("rejectUnauthorized", false);
+    expect(api).toBeTypeOf("object");
+  });
+
+  it("is not switched off in migrations either", async () => {
+    const script = 'require("./src/config/sequelize-cli.cjs")';
+    const environment = { ...process.env, ...PRODUCTION, DATABASE_URL: addressWith("sslmode=no-verify") };
+    const run = promisify(execFile)(process.execPath, ["--eval", script], { env: environment });
+    await expect(run).rejects.toThrow("DATABASE_URL switches off the check that DATABASE_SSL asks for");
   });
 });

@@ -8,7 +8,8 @@ Secure by default: a new route is closed until a permission opens it. Checklist 
 - **Permission.** Every route states one with `authorizationMiddleware([...])`. Roles map to permissions in
   `packages/types/src/schema/user.ts`. Check permissions, not role names.
 - **Scope.** Permission says *what*, `getScope()` says *which rows*. Both, always, including search, exports and
-  counts. Outside scope answers 404, so existence does not leak.
+  counts. Outside scope answers 404, so existence does not leak. The id of another record in a body counts too: load
+  it through its service before saving (`await customerService.getById(id)`).
 - **Input.** Validate body, params and query with a strict schema. Never put input into SQL, a shell command,
   a file path or HTML.
 - **Outgoing calls.** Never fetch a URL a user supplied, unless its host is on a fixed list and redirects are off.

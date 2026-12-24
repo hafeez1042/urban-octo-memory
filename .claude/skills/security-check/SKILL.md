@@ -10,7 +10,7 @@ Follow each input from the request to where it is used. Skip a row only when the
 
 | OWASP 2025 | Check here |
 |---|---|
-| A01 Broken access control, SSRF | Route has a permission. `getScope()` is right for list, count, update, delete, search and export. IDs of others give 404. No fetch of a user's URL. |
+| A01 Broken access control, SSRF | Route has a permission. `getScope()` is right for list, count, update, delete, search, `expand` and export. IDs of others give 404, also inside a body. No fetch of a user's URL. |
 | A02 Security misconfiguration | No new open CORS, port, header or debug switch. Production refuses development settings. |
 | A03 Software supply chain | New dependency needed, maintained, spelled right, in the lockfile. `pnpm audit --audit-level high` is clean. |
 | A04 Cryptographic failures | No own cryptography. No secret in code, logs, URL or `VITE_*`. Tokens are not stored elsewhere. |

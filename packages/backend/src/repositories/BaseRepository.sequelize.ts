@@ -1,7 +1,9 @@
 import {
   Op,
+  Transaction,
   type AbstractDataType,
   type FindOptions,
+  type IncludeOptions,
   type Model,
   type ModelStatic,
   type WhereOptions,
@@ -12,10 +14,10 @@ import { requestContext } from "../context/requestContext";
 import { NotFoundError } from "../errors/NotFoundError";
 import { ValidationError } from "../errors/ValidationError";
 import { eventBus, type IDomainEvent } from "../events/eventBus";
-import type { IPage } from "../services/IBaseServices";
 import { cursorWhere, encodeCursor } from "../utils/sequelize/cursor";
+import { isExactNumber, isSameNumber } from "../utils/sequelize/exactNumber";
 import { buildOrder, buildWhere, type IQueryRules } from "../utils/sequelize/generateSequelizeQuery";
-import type { IBaseRepository, IUpdateResult } from "./IBaseRepository";
+import type { IBaseRepository, IPage, IUpdateResult } from "./IBaseRepository";
 
 /**
  * `offset`: page numbers and a total. The default; right for lists people browse.
@@ -52,9 +54,16 @@ export abstract class BaseRepository<
    */
   protected abstract getScope(): WhereOptions | undefined;
 
-  /** Associations loaded when the caller passes `expand`. */
-  protected getIncludes(): FindOptions["include"] {
-    return undefined;
+  /**
+   * Related records loaded when the caller passes `expand`: `{ customer: customerRepository }`.
+   * They follow the scope of their own repository, so one the person may not see is null.
+   */
+  protected getRelated(): Record<string, Pick<BaseRepository<T>, "asRelated">> {
+    return {};
+  }
+
+  asRelated(as: string): IncludeOptions {
+    return { model: this.model, as, required: false, where: this.getScope() };
   }
 
   async getPage(query: IQueryStringParams): Promise<IPage<T>> {
@@ -110,11 +119,15 @@ export abstract class BaseRepository<
   /** A form sends every field, so the row decides which of them are changes. */
   async update(id: string, data: Partial<T>): Promise<IUpdateResult<T>> {
     const row = await this.requireRow(id);
-    row.set(this.stamp(data, []));
+    for (const [column, value] of Object.entries(this.stamp(data, []))) {
+      const isSame = isExactNumber(this.columns.get(column)) && isSameNumber(row.get(column), value);
+      if (!isSame) row.set(column, value);
+    }
     const changed = row.changed() || [];
     if (changed.length > 0) {
       row.set(this.stamp({}, ["updated_by"]));
-      await row.save({ transaction: requestContext.transaction() });
+      // The database has the last word, for example when it rounds an amount.
+      await row.save({ transaction: requestContext.transaction(), returning: true });
     }
     return { item: this.toPlain(row), changed };
   }
@@ -185,12 +198,17 @@ export abstract class BaseRepository<
     };
   }
 
-  private findRow(id: string, lock = false) {
-    return this.model.findOne({ ...this.findOptions({ filter: { id: { eq: id } } }), lock });
+  private getIncludes(): IncludeOptions[] {
+    return Object.entries(this.getRelated()).map(([as, repository]) => repository.asRelated(as));
   }
 
+  private findRow(id: string, options?: FindOptions) {
+    return this.model.findOne({ ...this.findOptions({ filter: { id: { eq: id } } }), ...options });
+  }
+
+  /** Locks the row, so changes wait for each other. Records that refer to it can still be added. */
   private async requireRow(id: string) {
-    const row = await this.findRow(id, true);
+    const row = await this.findRow(id, { lock: Transaction.LOCK.NO_KEY_UPDATE });
     if (!row) throw new NotFoundError();
     return row;
   }

@@ -1,10 +1,5 @@
-import type { IApiMeta } from "@repo/types/lib/api";
 import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
-
-export interface IPage<T> {
-  items: T[];
-  meta: IApiMeta;
-}
+import type { IPage } from "../repositories/IBaseRepository";
 
 export interface IBaseServices<T> {
   getPage(query: IQueryStringParams): Promise<IPage<T>>;

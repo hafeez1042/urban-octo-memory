@@ -4,13 +4,11 @@ import { app, signInAs } from "../helpers/client";
 
 const OWN_ORIGIN = "http://localhost:3021";
 const preflight = (origin: string) =>
-  request(app)
-    .options("/api/v1/me")
-    .set({
-      Origin: origin,
-      "Access-Control-Request-Method": "PATCH",
-      "Access-Control-Request-Headers": "authorization",
-    });
+  request(app).options("/api/v1/me").set({
+    Origin: origin,
+    "Access-Control-Request-Method": "PATCH",
+    "Access-Control-Request-Headers": "authorization",
+  });
 
 describe("response headers", () => {
   it("are safe on success, on refusal and on a missing address", async () => {

@@ -88,6 +88,7 @@ describe("the database", () => {
     ["cancels a slow query", "57014", 503],
     ["shuts down", "57P01", 503],
     ["loses the connection", "08006", 503],
+    ["ends a deadlock", "40P01", 503],
     ["finds a text too long", "22001", 400],
     ["finds a number too big", "22003", 400],
     ["does not know the column", "42703", 500],
@@ -106,25 +107,30 @@ describe("the database", () => {
     expect((await failWith(new ConnectionAcquireTimeoutError(new Error("busy")))).status).toBe(503);
   });
 
+  it("really refuses a character it cannot store", async () => {
+    const response = await alice.post("/test-notes").send({ title: "x", tags: ["a\u0000b"] });
+    expect(response.status).toBe(400);
+  });
+
   it("really refuses a date that does not exist", async () => {
     const filter = { created_at: { gte: "0000-01-01T00:00:00Z" } };
-    expect((await alice.list("/notes", { filter })).status).toBe(400);
+    expect((await alice.list("/test-notes", { filter })).status).toBe(400);
   });
 });
 
 describe("a bad request", () => {
   it("with a broken address is answered with 400", async () => {
-    expect((await alice.get("/notes/%E0%A4%A")).status).toBe(400);
+    expect((await alice.get("/test-notes/%E0%A4%A")).status).toBe(400);
   });
 
   it("with an id that is no id is refused before the database sees it", async () => {
-    const response = await alice.get("/notes/1");
+    const response = await alice.get("/test-notes/1");
     expect(response.status).toBe(422);
     expect(response.body.validationErrors).toHaveProperty("id");
   });
 
   it("reports the address, the body and every field inside it together", async () => {
-    const response = await alice.patch("/notes/1").send({ title: "", tags: ["a", 5] });
+    const response = await alice.patch("/test-notes/1").send({ title: "", tags: ["a", 5] });
     expect(Object.keys(response.body.validationErrors).sort()).toEqual(["id", "tags.1", "title"]);
     expect(response.body.validationErrors.title).toEqual(["Enter a title"]);
 
@@ -133,17 +139,17 @@ describe("a bad request", () => {
   });
 
   it.each(["{", "[]", "5", "null"])("with the list query %s is refused", async (query) => {
-    const response = await alice.get("/notes").query({ query });
+    const response = await alice.get("/test-notes").query({ query });
     expect([400, 422]).toContain(response.status);
   });
 
   it("with two list queries is refused", async () => {
-    expect((await alice.get("/notes?query={}&query={}")).status).toBe(400);
+    expect((await alice.get("/test-notes?query={}&query={}")).status).toBe(400);
   });
 
   it("names every unknown field once, however many there are", async () => {
     const body = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`field_${index}`, 1]));
-    const response = await alice.post("/notes").send({ title: "x", ...body });
+    const response = await alice.post("/test-notes").send({ title: "x", ...body });
     expect(response.status).toBe(422);
     expect(Object.keys(response.body.validationErrors)).toHaveLength(1000);
     expect(response.body.validationErrors.field_7).toEqual(["Unknown field"]);
@@ -154,7 +160,7 @@ describe("a bad request", () => {
     "with a field named %s is refused like any other",
     async (name) => {
       const response = await alice
-        .post("/notes")
+        .post("/test-notes")
         .set("Content-Type", "application/json")
         .send(`{"title":"x","${name}":{"polluted":true}}`);
       expect(response.status).toBe(422);
@@ -163,7 +169,8 @@ describe("a bad request", () => {
   );
 
   it("does not write its body into the log", async () => {
-    const send = (body: string) => alice.post("/notes").set("Content-Type", "application/json").send(body);
+    const send = (body: string) =>
+      alice.post("/test-notes").set("Content-Type", "application/json").send(body);
     expect((await send('{"iban": DE89')).status).toBe(400);
     expect((await send('{"iban": "DE89"}')).status).toBe(422);
     expect(logs.text()).not.toMatch(/DE89|iban/);
@@ -186,6 +193,6 @@ describe("our own errors", () => {
   });
 
   it("leave a record that is not there as 404", async () => {
-    expect((await alice.get(`/notes/${MISSING_ID}`)).body.code).toBe("not_found");
+    expect((await alice.get(`/test-notes/${MISSING_ID}`)).body.code).toBe("not_found");
   });
 });

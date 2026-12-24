@@ -25,7 +25,8 @@ async function failToCommit(this: Transaction) {
   throw new Error("connection lost");
 }
 const auditedEvents = async () => {
-  const { data } = (await admin.list("/audit-logs", { filter: { event: { startsWith: "note." } } })).body;
+  const { data } = (await admin.list("/audit-logs", { filter: { event: { startsWith: "test_note." } } }))
+    .body;
   return data.map((entry: { event: string }) => entry.event);
 };
 
@@ -34,19 +35,19 @@ describe("events", () => {
     await alice.get("/me");
     const events = listen();
     const seen: unknown[] = [];
-    eventBus.subscribe("note.created", async () => {
+    eventBus.subscribe("test_note.created", async () => {
       seen.push((await noteRepository.getAll({ deleted: true })).length);
     });
 
-    const { id } = (await alice.post("/notes").send({ title: "Event" })).body.data;
-    await alice.patch(`/notes/${id}`).send({ title: "Changed", pages: null });
-    await alice.delete(`/notes/${id}`);
+    const { id } = (await alice.post("/test-notes").send({ title: "Event" })).body.data;
+    await alice.patch(`/test-notes/${id}`).send({ title: "Changed", pages: null });
+    await alice.delete(`/test-notes/${id}`);
     await eventBus.idle();
 
     expect(events.map(({ name, payload }) => [name, payload])).toMatchObject([
-      ["note.created", { id, item: { title: "Event" } }],
-      ["note.updated", { id, item: { title: "Changed" }, changed: ["title"] }],
-      ["note.deleted", { id }],
+      ["test_note.created", { id, item: { title: "Event" } }],
+      ["test_note.updated", { id, item: { title: "Changed" }, changed: ["title"] }],
+      ["test_note.deleted", { id }],
     ]);
   });
 
@@ -54,29 +55,29 @@ describe("events", () => {
     await alice.get("/me");
     const events = listen();
     const commit = vi.spyOn(Transaction.prototype, "commit").mockImplementationOnce(failToCommit);
-    expect((await alice.post("/notes").send({ title: "Never saved" })).status).toBe(500);
+    expect((await alice.post("/test-notes").send({ title: "Never saved" })).status).toBe(500);
     await eventBus.idle();
     expect(commit).toHaveBeenCalledOnce();
     expect(events).toEqual([]);
-    expect((await alice.get("/notes")).body.data).toEqual([]);
+    expect((await alice.get("/test-notes")).body.data).toEqual([]);
   });
 
   it("stay out when saving changes nothing", async () => {
-    const { id } = (await alice.post("/notes").send({ title: "Same" })).body.data;
+    const { id } = (await alice.post("/test-notes").send({ title: "Same" })).body.data;
     const events = listen();
     for (const body of [{ title: "Same" }, {}]) {
-      expect((await alice.patch(`/notes/${id}`).send(body)).status).toBe(200);
+      expect((await alice.patch(`/test-notes/${id}`).send(body)).status).toBe(200);
     }
     expect(events).toEqual([]);
-    expect(await auditedEvents()).toEqual(["note.created"]);
+    expect(await auditedEvents()).toEqual(["test_note.created"]);
   });
 
   it("do not fail the request when a handler fails after the commit", async () => {
     eventBus.subscribe("*", () => {
       throw new Error("mail server down");
     });
-    expect((await alice.post("/notes").send({ title: "Saved" })).status).toBe(201);
-    expect((await alice.get("/notes")).body.meta.total).toBe(1);
+    expect((await alice.post("/test-notes").send({ title: "Saved" })).status).toBe(201);
+    expect((await alice.get("/test-notes")).body.meta.total).toBe(1);
     const failure = logs.entries().find((entry) => entry.message === "Event handler failed");
     expect(failure).toMatchObject({
       event: "user.created",
@@ -85,16 +86,16 @@ describe("events", () => {
   });
 
   it("cannot be raised outside a transaction, where a failure could not take them back", () => {
-    expect(() => eventBus.publishAfterCommit("note.created", { id: "1" })).toThrow("runInTransaction");
+    expect(() => eventBus.publishAfterCommit("test_note.created", { id: "1" })).toThrow("runInTransaction");
   });
 
   it("are finished before the API stops", async () => {
     let isMailSent = false;
-    eventBus.subscribe("note.created", async () => {
+    eventBus.subscribe("test_note.created", async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       isMailSent = true;
     });
-    await alice.post("/notes").send({ title: "Mail" });
+    await alice.post("/test-notes").send({ title: "Mail" });
     expect(isMailSent).toBe(false);
     await eventBus.idle();
     expect(isMailSent).toBe(true);
@@ -103,11 +104,11 @@ describe("events", () => {
 
 describe("a failing step", () => {
   it.each([
-    ["creating", (id: string) => alice.post("/notes").send({ title: `After ${id}` })],
-    ["changing", (id: string) => alice.patch(`/notes/${id}`).send({ title: "After" })],
-    ["deleting", (id: string) => alice.delete(`/notes/${id}`)],
+    ["creating", (id: string) => alice.post("/test-notes").send({ title: `After ${id}` })],
+    ["changing", (id: string) => alice.patch(`/test-notes/${id}`).send({ title: "After" })],
+    ["deleting", (id: string) => alice.delete(`/test-notes/${id}`)],
   ])("takes back %s, its audit entry and its event", async (_name, send) => {
-    const { id } = (await alice.post("/notes").send({ title: "Before" })).body.data;
+    const { id } = (await alice.post("/test-notes").send({ title: "Before" })).body.data;
     const events = listen();
     eventBus.subscribeBeforeCommit(() => {
       throw new Error("boom");
@@ -115,10 +116,10 @@ describe("a failing step", () => {
 
     expect((await send(id)).status).toBe(500);
     expect(events).toEqual([]);
-    const { body } = await alice.get("/notes");
+    const { body } = await alice.get("/test-notes");
     expect(body.data).toMatchObject([{ title: "Before", deleted_at: null, deleted_by: null }]);
     registerSubscribers();
-    expect(await auditedEvents()).toEqual(["note.created"]);
+    expect(await auditedEvents()).toEqual(["test_note.created"]);
   });
 
   it("takes back every write of a service method", async () => {
@@ -128,7 +129,7 @@ describe("a failing step", () => {
       throw new Error("boom");
     });
     await expect(work).rejects.toThrow("boom");
-    expect((await admin.get("/notes")).body.meta.total).toBe(0);
+    expect((await admin.get("/test-notes")).body.meta.total).toBe(0);
     expect(await auditedEvents()).toEqual([]);
   });
 });

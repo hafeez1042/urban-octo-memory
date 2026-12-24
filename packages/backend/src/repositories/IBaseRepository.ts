@@ -1,5 +1,10 @@
+import type { IApiMeta } from "@repo/types/lib/api";
 import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
-import type { IPage } from "../services/IBaseServices";
+
+export interface IPage<T> {
+  items: T[];
+  meta: IApiMeta;
+}
 
 export interface IUpdateResult<T> {
   item: T;

@@ -17,10 +17,13 @@ const CONFLICT_NAMES = new Set([
 ]);
 const HTTP_CLIENT_ERROR = 400;
 const HTTP_SERVER_ERROR = 500;
-/** Postgres: bad text representation, bad datetime, numeric overflow, text too long. */
-const BAD_INPUT_SQLSTATES = new Set(["22P02", "22007", "22008", "22003", "22001"]);
-/** Connection lost (no code or class 08), statement cancelled or server shutting down (class 57). */
-const UNAVAILABLE_SQLSTATE = /^(08|57|$)/;
+/** Postgres: bad text representation, bad character, bad datetime, numeric overflow, text too long. */
+const BAD_INPUT_SQLSTATES = new Set(["22P02", "22P05", "22007", "22008", "22003", "22001"]);
+/**
+ * Trying again may help: connection lost (no code or class 08), deadlock (class 40), statement
+ * cancelled or server shutting down (class 57).
+ */
+const UNAVAILABLE_SQLSTATE = /^(08|40|57|$)/;
 
 const translateDatabaseError = (name: string, sqlState = ""): ApiErrorCodeEnum | null => {
   if (CONFLICT_NAMES.has(name)) return ApiErrorCodeEnum.CONFLICT;

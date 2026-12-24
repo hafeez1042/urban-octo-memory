@@ -4,6 +4,8 @@ import { z } from "zod";
 dotenv.config({ quiet: true });
 
 const isOrigin = (value: string) => URL.canParse(value) && new URL(value).origin === value;
+/** Sequelize lets the URL overrule its options. Same check in `sequelize-cli.cjs`. */
+const WEAK_SSL = /[?&](sslmode=(disable|no-verify)|ssl=(?!(true|1)\b)|uselibpqcompat=true)/i;
 
 const envSchema = z
   .object({
@@ -31,6 +33,10 @@ const envSchema = z
         context.addIssue({ code: "custom", path: [name], message: "required in production" });
       }
     }
+    if (value.DATABASE_SSL && WEAK_SSL.test(value.DATABASE_URL)) {
+      const message = "switches off the check that DATABASE_SSL asks for";
+      context.addIssue({ code: "custom", path: ["DATABASE_URL"], message });
+    }
     if (value.AUTH_MODE === "entra" && !(value.ENTRA_TENANT_ID && value.ENTRA_AUDIENCE)) {
       context.addIssue({
         code: "custom",
@@ -48,7 +54,9 @@ const envSchema = z
 export type IEnv = z.infer<typeof envSchema>;
 
 export const parseEnv = (source: NodeJS.ProcessEnv): IEnv => {
-  const result = envSchema.safeParse(source);
+  // `NAME=` in a file or a pipeline means: not set.
+  const values = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ""));
+  const result = envSchema.safeParse(values);
   if (result.success) return result.data;
   const problems = result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
   throw new Error(`Invalid environment configuration\n  ${problems.join("\n  ")}`);

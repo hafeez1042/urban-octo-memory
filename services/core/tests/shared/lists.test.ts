@@ -10,7 +10,7 @@ const alice = signInAs("alice");
 const admin = signInAs("root", UserRoleEnum.ADMIN);
 
 const titles = async (query: Record<string, unknown>) => {
-  const response = await admin.list("/notes", query);
+  const response = await admin.list("/test-notes", query);
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   return response.body.data.map((note: INote) => note.title);
 };
@@ -84,14 +84,14 @@ describe("filters", () => {
     ["no value in a list", { pages: { in: [null] } }, "pages.in.0"],
     ["a column with a list in it", { tags: { eq: "x" } }, "tags.eq"],
   ])("refuses %s and names the field", async (_name, filter, field) => {
-    const response = await admin.list("/notes", { filter });
+    const response = await admin.list("/test-notes", { filter });
     expect(response.status).toBe(422);
     expect(Object.keys(response.body.validationErrors)).toEqual([`query.filter.${field}`]);
   });
 
   it("refuses a computed column, which SQL does not know", async () => {
-    expect((await admin.list("/notes", { filter: { shout: { eq: "x" } } })).status).toBe(422);
-    expect((await admin.list("/notes", { orderBy: "shout" })).status).toBe(422);
+    expect((await admin.list("/test-notes", { filter: { shout: { eq: "x" } } })).status).toBe(422);
+    expect((await admin.list("/test-notes", { orderBy: "shout" })).status).toBe(422);
   });
 
   it("gives what changed since a moment", async () => {
@@ -101,7 +101,7 @@ describe("filters", () => {
       { title: "at that moment", updated_at: moment },
     ]);
     expect(await titles({ updatedSince: moment.toISOString() })).toEqual(["at that moment"]);
-    expect((await admin.list("/notes", { updatedSince: "2026-01-01" })).status).toBe(422);
+    expect((await admin.list("/test-notes", { updatedSince: "2026-01-01" })).status).toBe(422);
   });
 });
 
@@ -127,11 +127,11 @@ describe("offset pages", () => {
     // Four rows come in the same order by luck. Many do not, unless the database is told how to break a tie.
     const pages = statements.filter((sql) => /FROM "test_notes".* ORDER BY/.test(sql));
     expect(pages).toHaveLength(4);
-    for (const sql of pages) expect(sql).toMatch(/ORDER BY "Note"\."pages" ASC, "Note"\."id" ASC/);
+    for (const sql of pages) expect(sql).toMatch(/ORDER BY "TestNote"\."pages" ASC, "TestNote"\."id" ASC/);
   });
 
   it("counts what the filter found, not what the page shows", async () => {
-    const response = await admin.list("/notes", {
+    const response = await admin.list("/test-notes", {
       filter: { title: { in: ["a", "b", "c"] } },
       limit: 1,
       skip: 2,
@@ -141,13 +141,13 @@ describe("offset pages", () => {
   });
 
   it("refuses a cursor", async () => {
-    expect((await admin.list("/notes", { cursor: "abc" })).status).toBe(422);
+    expect((await admin.list("/test-notes", { cursor: "abc" })).status).toBe(422);
   });
 
   it("holds 200 rows at most", async () => {
-    expect((await admin.list("/notes", { limit: 200 })).status).toBe(200);
+    expect((await admin.list("/test-notes", { limit: 200 })).status).toBe(200);
     for (const limit of [201, 0, -1, 1.5, "10"])
-      expect((await admin.list("/notes", { limit })).status, String(limit)).toBe(422);
+      expect((await admin.list("/test-notes", { limit })).status, String(limit)).toBe(422);
   });
 });
 
@@ -156,7 +156,10 @@ describe("cursor pages", () => {
     const pages: string[][] = [];
     let cursor: string | null | undefined;
     do {
-      const { body, status } = await client.list("/note-feed", { ...query, cursor: cursor ?? undefined });
+      const { body, status } = await client.list("/test-note-feed", {
+        ...query,
+        cursor: cursor ?? undefined,
+      });
       expect(status, JSON.stringify(body)).toBe(200);
       expect(body.meta.total).toBeUndefined();
       pages.push(body.data.map((note: INote) => note.title));
@@ -183,8 +186,8 @@ describe("cursor pages", () => {
   });
 
   it("keeps the filter, the search and the scope on every page", async () => {
-    await alice.post("/notes").send({ title: "hers" });
-    const [owner] = (await alice.get("/notes")).body.data as INote[];
+    await alice.post("/test-notes").send({ title: "hers" });
+    const [owner] = (await alice.get("/test-notes")).body.data as INote[];
     const make = (title: string, minute: number, created_by: string | null) => ({
       title,
       created_by,
@@ -209,7 +212,7 @@ describe("cursor pages", () => {
     [{ cursor: Buffer.from('["2026-01-01T00:00:00Z","x"]').toString("base64url") }, 400],
   ])("refuses %j before the database sees it", async (query, status) => {
     const statements = await recordStatements(async () => {
-      expect((await admin.list("/note-feed", query)).status).toBe(status);
+      expect((await admin.list("/test-note-feed", query)).status).toBe(status);
     });
     expect(statements.filter((sql) => sql.includes("test_notes"))).toEqual([]);
   });
