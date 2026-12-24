@@ -64,7 +64,7 @@ const many = namesOf([...words.slice(0, -1), pluralize(words.at(-1))]);
 const EXISTING = ["user", "audit_log", "session", "health", "example_task"];
 if (EXISTING.includes(one.snake)) fail(`${one.pascal} already exists.`);
 /** The generated code already uses these words for something else. */
-const TAKEN = ["model", "response", "row"];
+const TAKEN = ["actor", "api", "error", "id", "key", "model", "object", "response", "row", "test"];
 if (TAKEN.includes(one.snake))
   fail(`"${one.text}" has another meaning here. Use a name such as "${one.text} record".`);
 try {

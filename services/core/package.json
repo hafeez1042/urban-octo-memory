@@ -20,7 +20,7 @@
     "db:migrate": "sequelize-cli db:migrate",
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "db:migrate:status": "sequelize-cli db:migrate:status",
-    "migration:create": "sequelize-cli migration:generate --name"
+    "migration:create": "node ../../scripts/create-migration.mjs"
   },
   "dependencies": {
     "@repo/backend": "workspace:*",

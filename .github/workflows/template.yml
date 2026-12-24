@@ -8,6 +8,7 @@ on:
       - "tools/**"
       - "packages/**"
       - "**/*xampleTask*"
+      - "**/*example-task*"
       - ".github/workflows/template.yml"
 
 permissions:
@@ -30,13 +31,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Once a project has deleted ExampleTask, the scaffold reads it from the history.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm scaffold OrderItem && pnpm scaffold StockMovement --cursor
+      - run: pnpm scaffold SampleItem && pnpm scaffold SampleEvent --cursor
       - run: pnpm turbo run build lint check-types test --filter=!pm-console
       - run: pnpm --filter @frontend/web exec playwright install --with-deps chromium
       - run: pnpm --filter @frontend/web test:e2e

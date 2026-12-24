@@ -130,7 +130,7 @@ test("refuses what would not work, and then writes nothing", (t) => {
   refuses(["Case"], /"case" is a reserved word/);
   refuses(["News"], /"news" has no plural/);
   refuses(["Orders"], /"orders" looks like a plural/);
-  refuses(["Response"], /"response" has another meaning here/);
+  for (const name of ["Response", "Key", "Actor"]) refuses([name], /has another meaning here/);
   refuses(["User"], /User already exists/);
 
   project.write("services/core/src/models/order.model.ts", "// Somebody's work\n");
