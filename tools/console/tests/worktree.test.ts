@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ITask } from "../shared/types.ts";
-import { startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
+import { removeFolder, startConsole, waitUntil, type IConsole } from "./helpers/startConsole.ts";
 
 const INSTALL = "npm ci --prefer-offline";
 
@@ -80,7 +80,7 @@ describe("the folder of a task", () => {
   it("is made again when it was removed by hand", async () => {
     const { id, worktree } = await create("Lost folder");
     await app.waitFor(id, "done");
-    fs.rmSync(worktree, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await removeFolder(worktree);
     await act(id, "resume", { text: "Once more" });
     await waitUntil("it is back", () => fs.existsSync(path.join(worktree, "work.txt")));
     await app.waitFor(id, "done");

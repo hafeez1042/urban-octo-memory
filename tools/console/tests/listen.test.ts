@@ -3,8 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { createRepository, installProgram, startConsole, waitUntil } from "./helpers/startConsole.ts";
 import type { ITask } from "../shared/types.ts";
+import {
+  createRepository,
+  installProgram,
+  removeFolder,
+  startConsole,
+  waitUntil,
+} from "./helpers/startConsole.ts";
 
 const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "consoles-")));
 const program = installProgram(home);
@@ -16,7 +22,7 @@ afterAll(async () => {
       return child.kill() ? ended : null;
     }),
   );
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await removeFolder(home);
 });
 
 const createProject = (name: string) => {

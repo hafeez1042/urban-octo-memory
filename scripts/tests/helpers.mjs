@@ -8,7 +8,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 /** A throwaway Git repository with a copy of these files and folders, removed after the test. */
 export const makeCopy = (test, ...sources) => {
   const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "scripts-")));
-  test.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  test.after(() => fs.promises.rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const root = path.join(home, "app");
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const write = (file, content) => {

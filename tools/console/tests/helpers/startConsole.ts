@@ -21,6 +21,10 @@ export const freePort = () =>
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Windows keeps a folder while a program is still ending in it. `rmSync` would not wait for that. */
+export const removeFolder = (folder: string) =>
+  fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+
 /** A program that ended stays listed until its parent looks, which in some containers never happens. */
 export const isAlive = (pid: number) => {
   try {
@@ -188,7 +192,7 @@ export const startConsole = async (seed?: (folders: { root: string; claude: stri
       // number either: that may be the number of another program by now.
       fs.mkdirSync(claude, { recursive: true });
       fs.writeFileSync(path.join(claude, "over"), "");
-      fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      await removeFolder(home);
     },
   };
 };

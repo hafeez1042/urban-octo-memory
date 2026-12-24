@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { run, stopAll, type IRunOptions } from "../server/process.ts";
-import { freePort, isAlive, sleep, waitUntil } from "./helpers/startConsole.ts";
+import { freePort, isAlive, removeFolder, sleep, waitUntil } from "./helpers/startConsole.ts";
 
 const IS_WINDOWS = process.platform === "win32";
 const PLACE = { cwd: os.tmpdir(), minutes: null };
@@ -181,7 +181,7 @@ describe("running a program", () => {
     controller.abort(new Error("Stopped"));
     await stopped;
     await waitUntil("the server has ended", async () => !(await isServing()));
-    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await removeFolder(folder);
   }, 30_000);
 
   it("stops a program that takes too long", async () => {
