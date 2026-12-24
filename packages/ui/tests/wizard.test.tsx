@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Wizard } from "../src/patterns/Wizard";
 
+vi.stubGlobal("scrollTo", vi.fn());
+
 const setup = (validate = () => true) => {
   const handlers = { onFinish: vi.fn(), onCancel: vi.fn() };
   render(
@@ -27,6 +29,7 @@ describe("Wizard", () => {
     click("Next");
     expect(await screen.findByText("Second")).toBeDefined();
     expect(document.activeElement?.textContent).toBe("Review");
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
     click("Back");
     expect(screen.getByText("First")).toBeDefined();
     click("Next");

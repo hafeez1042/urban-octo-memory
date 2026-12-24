@@ -20,7 +20,7 @@ export const SettingsPage = () => {
       <PageHeader title="Settings" />
       <DataState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
         {settings && (
-          <>
+          <div>
             <Section title="Azure DevOps">
               <AzureSettings azure={settings.azure} />
             </Section>
@@ -30,7 +30,7 @@ export const SettingsPage = () => {
             <Section title="Pipeline">
               <PipelineSettings settings={settings} />
             </Section>
-          </>
+          </div>
         )}
       </DataState>
     </>

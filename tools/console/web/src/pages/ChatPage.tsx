@@ -39,7 +39,9 @@ export const ChatPage = () => {
   const end = useRef<HTMLDivElement>(null);
   const messages = chat?.messages ?? [];
 
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
 
   const submit = async (text: string) => {
     const { id: chatId } = await send.mutateAsync(text);

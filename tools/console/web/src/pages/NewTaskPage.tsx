@@ -30,7 +30,7 @@ export const NewTaskPage = () => {
           {(control) => <Input {...control} name="title" required maxLength={200} autoComplete="off" />}
         </FormField>
         <FormField label="What should be done?" optional>
-          {(control) => <Textarea {...control} name="prompt" rows={6} maxLength={20_000} />}
+          {(control) => <Textarea {...control} name="prompt" className="min-h-32" maxLength={20_000} />}
         </FormField>
         <FormActions
           submitLabel="Start task"

@@ -69,7 +69,9 @@ export const Wizard = (props: IWizardProps) => {
   const isLast = current === steps.length - 1;
 
   useEffect(() => {
-    if (hasMoved.current) heading.current?.focus();
+    if (!hasMoved.current) return;
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
   }, [current]);
 
   if (!step) return null;

@@ -19,7 +19,7 @@ const record = (line) => fs.appendFileSync(transcript, `${JSON.stringify({ ...li
 const emit = (line) => console.log(JSON.stringify(line));
 
 const answer = () => {
-  if (prompt.startsWith("Review the uncommitted changes")) {
+  if (prompt.startsWith("Review: ")) {
     const isBad = fs.existsSync("work.txt") && fs.readFileSync("work.txt", "utf8").includes("bad");
     return isBad ? "work.txt:1 is bad\nVERDICT: FAIL" : "VERDICT: PASS";
   }

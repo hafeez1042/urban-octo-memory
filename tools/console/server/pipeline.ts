@@ -88,7 +88,7 @@ export class Pipeline {
     this.stage("review", async () => {
       const { title, prompt, worktree } = getTask(this.id);
       const answer = await askClaude({
-        prompt: `${REVIEW_PROMPT}\n\nTask: ${title}\n${prompt}`,
+        prompt: `Review: ${title}\n\n${REVIEW_PROMPT}\n\nTask: ${title}\n${prompt}`,
         cwd: worktree,
         sessionId: randomUUID(),
         resume: false,
