@@ -17,7 +17,7 @@ export const authorizationMiddleware = (requirement: IRequirement): RequestHandl
         ? await requirement(req)
         : requirement.length > 0 && requirement.every(requestContext.can);
     if (allowed !== true) {
-      logger.warn("Access denied", { method: req.method, path: req.path });
+      logger.warn("Access denied", { method: req.method, path: req.originalUrl.split("?")[0] });
       throw new ForbiddenError();
     }
     next();

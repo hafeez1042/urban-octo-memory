@@ -1,6 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
-import { UserRoleEnum } from "@repo/types/lib/schema/user";
+import { PermissionEnum, ROLE_PERMISSIONS, UserRoleEnum } from "@repo/types/lib/schema/user";
 import { app, MISSING_ID, signInAs } from "../helpers/client";
 
 const PATH = "/example-tasks";
@@ -43,9 +43,32 @@ describe("role", () => {
     ];
     expect(writes.map((response) => response.status)).toEqual([403, 403, 403]);
   });
+
+  it("asks for the permissions of this entity, not of another one", async () => {
+    const { [UserRoleEnum.VIEWER]: original } = ROLE_PERMISSIONS;
+    const others = Object.values(PermissionEnum).filter((name) => !name.startsWith("example_task."));
+    ROLE_PERMISSIONS[UserRoleEnum.VIEWER] = others;
+    try {
+      const responses = [
+        await viewer.get(PATH),
+        await viewer.get(`${PATH}/${taskId}`),
+        await viewer.post(PATH).send({ title: "x" }),
+        await viewer.patch(`${PATH}/${taskId}`).send({ title: "x" }),
+        await viewer.delete(`${PATH}/${taskId}`),
+      ];
+      expect(responses.map((response) => response.status)).toEqual([403, 403, 403, 403, 403]);
+    } finally {
+      ROLE_PERMISSIONS[UserRoleEnum.VIEWER] = original;
+    }
+  });
 });
 
 describe("scope", () => {
+  it("shows a viewer nothing that belongs to someone else", async () => {
+    expect((await viewer.get(PATH)).body.data).toEqual([]);
+    expect((await viewer.get(`${PATH}/${taskId}`)).status).toBe(404);
+  });
+
   it("hides another member's task from every single-record route", async () => {
     const responses = [
       await bob.get(`${PATH}/${taskId}`),
@@ -81,6 +104,14 @@ describe("scope", () => {
 });
 
 describe("input", () => {
+  it("refuses an address that cannot exist, without asking the database", async () => {
+    const path = `${PATH}/not-an-id`;
+    for (const response of [await alice.get(path), await alice.patch(path).send({}), await alice.delete(path)]) {
+      expect(response.status).toBe(422);
+      expect(Object.keys(response.body.validationErrors)).toEqual(["id"]);
+    }
+  });
+
   it.each(["id", "created_by", "updated_by", "deleted_by", "created_at", "deleted_at", "role"])(
     "refuses a client-supplied %s",
     async (field) => {
@@ -111,7 +142,7 @@ describe("input", () => {
 
   it("refuses a badly typed filter value without exposing the database", async () => {
     const response = await alice.list(PATH, { filter: { id: { eq: "not-a-uuid" } } });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(JSON.stringify(response.body)).not.toMatch(/uuid|syntax|select/i);
   });
 

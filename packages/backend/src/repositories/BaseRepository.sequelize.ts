@@ -1,4 +1,11 @@
-import { Op, type FindOptions, type Model, type ModelStatic, type WhereOptions } from "sequelize";
+import {
+  Op,
+  type AbstractDataType,
+  type FindOptions,
+  type Model,
+  type ModelStatic,
+  type WhereOptions,
+} from "sequelize";
 import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
 import { SYSTEM_FIELDS } from "@repo/types/lib/types.sql";
 import { requestContext } from "../context/requestContext";
@@ -8,7 +15,7 @@ import { eventBus, type IDomainEvent } from "../events/eventBus";
 import type { IPage } from "../services/IBaseServices";
 import { cursorWhere, encodeCursor } from "../utils/sequelize/cursor";
 import { buildOrder, buildWhere, type IQueryRules } from "../utils/sequelize/generateSequelizeQuery";
-import type { IBaseRepository } from "./IBaseRepository";
+import type { IBaseRepository, IUpdateResult } from "./IBaseRepository";
 
 /**
  * `offset`: page numbers and a total. The default; right for lists people browse.
@@ -17,14 +24,23 @@ import type { IBaseRepository } from "./IBaseRepository";
  */
 export type IPaginationMode = "offset" | "cursor";
 
+/** Column names with their type. Computed columns are not in the table, so no query can use them. */
+const columnsOf = (model: ModelStatic<Model>) =>
+  new Map(
+    Object.entries(model.getAttributes())
+      // `init` turns every declared type into an instance.
+      .map(([name, { type }]) => [name, (type as AbstractDataType).key] as const)
+      .filter(([, type]) => type !== "VIRTUAL"),
+  );
+
 export abstract class BaseRepository<T extends { id: string; created_at: Date }>
   implements IBaseRepository<T>
 {
   protected readonly pagination: IPaginationMode = "offset";
-  private readonly columns: ReadonlySet<string>;
+  private readonly columns: ReadonlyMap<string, string>;
 
   protected constructor(protected readonly model: ModelStatic<Model>) {
-    this.columns = new Set(Object.keys(model.getAttributes()));
+    this.columns = columnsOf(model);
   }
 
   /** The `q` search condition. `text` is already LIKE-escaped. */
@@ -69,7 +85,7 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
   }
 
   async findOne(query: IQueryOptions): Promise<T | null> {
-    const row = await this.model.findOne(this.findOptions(query));
+    const row = await this.model.findOne({ ...this.findOptions(query), order: buildOrder(query, this.rules()) });
     return row && this.toPlain(row);
   }
 
@@ -88,10 +104,16 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
     return rows.map(this.toPlain);
   }
 
-  async update(id: string, data: Partial<T>): Promise<T> {
+  /** A form sends every field, so the row decides which of them are changes. */
+  async update(id: string, data: Partial<T>): Promise<IUpdateResult<T>> {
     const row = await this.requireRow(id);
-    const changes = this.stamp(data, ["updated_by"]);
-    return this.toPlain(await row.update(changes, { transaction: requestContext.transaction() }));
+    row.set(this.stamp(data, []));
+    const changed = row.changed() || [];
+    if (changed.length > 0) {
+      row.set(this.stamp({}, ["updated_by"]));
+      await row.save({ transaction: requestContext.transaction() });
+    }
+    return { item: this.toPlain(row), changed };
   }
 
   delete(id: string): Promise<void> {
@@ -123,7 +145,7 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
 
   private async getCursorPage(query: IQueryStringParams): Promise<IPage<T>> {
     if (query.skip) throw new ValidationError({ "query.skip": ["Use cursor here"] });
-    if (query.orderBy) throw new ValidationError({ "query.orderBy": ["Always newest first here"] });
+    if (query.orderBy || query.order) throw new ValidationError({ "query.orderBy": ["Always newest first here"] });
 
     const options = this.findOptions(query);
     const clauses = [options.where ?? {}, ...(query.cursor ? [cursorWhere(query.cursor)] : [])];
@@ -156,20 +178,20 @@ export abstract class BaseRepository<T extends { id: string; created_at: Date }>
     };
   }
 
-  private findRow(id: string) {
-    return this.model.findOne(this.findOptions({ filter: { id: { eq: id } } }));
+  private findRow(id: string, lock = false) {
+    return this.model.findOne({ ...this.findOptions({ filter: { id: { eq: id } } }), lock });
   }
 
   private async requireRow(id: string) {
-    const row = await this.findRow(id);
+    const row = await this.findRow(id, true);
     if (!row) throw new NotFoundError();
     return row;
   }
 
-  /** Drops caller-supplied system fields, then sets the given audit columns to the actor. */
+  /** Drops system fields and fields without a value, then sets the given audit columns to the actor. */
   private stamp(data: Partial<T>, auditColumns: string[]): Record<string, unknown> {
     const system = new Set<string>(SYSTEM_FIELDS);
-    const values = Object.entries(data).filter(([key]) => !system.has(key));
+    const values = Object.entries(data).filter(([key, value]) => value !== undefined && !system.has(key));
     const audit = auditColumns
       .filter((column) => this.columns.has(column))
       .map((column) => [column, requestContext.actorId()]);

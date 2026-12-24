@@ -13,7 +13,7 @@ AuditLog.init(
     actor_id: { type: DataTypes.UUID },
     actor_name: { type: DataTypes.STRING(200), allowNull: false },
     request_id: { type: DataTypes.STRING(64) },
-    created_at: { type: DataTypes.DATE(3), allowNull: false },
+    created_at: { type: DataTypes.DATE(3), allowNull: false, defaultValue: DataTypes.NOW },
   },
   // Append-only: a trigger in the migration refuses updates and deletes.
   { sequelize, tableName: "audit_logs", updatedAt: false, paranoid: false },

@@ -11,7 +11,7 @@
 | `models/*.model.ts` | columns | calling other layers |
 
 - Extend `BaseController`, `BaseServices`, `BaseRepository`. Export the class and one instance.
-- Override a base method only when its behaviour really differs.
+- Override a base method only when its behaviour really differs, and call `super`.
 - Work on another entity goes service → service.
 - Throw the errors in `@repo/backend/lib/errors`; the error handler turns them into responses.
 - Import `@repo/types/lib/**` and `@repo/backend/lib/**`, the compiled output.
@@ -23,16 +23,17 @@ Start every entity with `pnpm scaffold Order` (add `--cursor` for very large tab
 ## Transactions and events
 
 ```ts
-complete = (id: string) =>
-  this.runInTransaction(async () => {
-    const order = await this.update(id, { status: OrderStatusEnum.COMPLETED });
-    eventBus.publishAfterCommit("order.completed", { order });
-    return order;
+complete(id: string) {
+  return this.runInTransaction(async () => {
+    const item = await this.update(id, { status: OrderStatusEnum.COMPLETED });
+    this.publish("completed", { id, item });
+    return item;
   });
+}
 ```
 
 - More than one write → `runInTransaction`. Repositories join it by themselves.
 - No HTTP call, email or webhook inside a transaction.
-- Events are dotted and past tense. `created`, `updated` and `deleted` are automatic, and so is their audit log
-  entry, written in the same transaction.
+- Events are dotted and past tense: `order.completed`. `created`, `updated` and `deleted` are automatic. Every event
+  gets its audit log entry, in the same transaction. After a commit, `eventBus.subscribe` handlers run.
 - Background jobs open `requestContext.run({ … })` first, so writes have an actor.

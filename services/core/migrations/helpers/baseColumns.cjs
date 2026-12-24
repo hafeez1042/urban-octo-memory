@@ -2,7 +2,7 @@
 
 // Millisecond precision matches JavaScript dates, which cursor pagination compares against.
 const timestamp = (Sequelize) => ({
-  type: Sequelize.DATE(3),
+  type: "TIMESTAMPTZ(3)",
   allowNull: false,
   defaultValue: Sequelize.fn("now"),
 });
@@ -21,7 +21,7 @@ const baseColumns = (Sequelize) => ({
   ...idColumn(Sequelize),
   created_at: timestamp(Sequelize),
   updated_at: timestamp(Sequelize),
-  deleted_at: { type: Sequelize.DATE(3) },
+  deleted_at: { type: "TIMESTAMPTZ(3)" },
   created_by: actorColumn(Sequelize),
   updated_by: actorColumn(Sequelize),
   deleted_by: actorColumn(Sequelize),

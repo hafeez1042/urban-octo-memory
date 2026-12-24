@@ -14,6 +14,7 @@ type IEventHandler = (event: IDomainEvent) => void | Promise<void>;
 class EventBus {
   private handlers = new Map<string, Set<IEventHandler>>();
   private beforeCommit = new Set<IEventHandler>();
+  private running = new Set<Promise<void>>();
 
   /** `"*"` receives every event. Returns an unsubscribe function. */
   subscribe = (name: string, handler: IEventHandler) => {
@@ -56,10 +57,17 @@ class EventBus {
   dispatch = (event: IDomainEvent) => {
     const handlers = [...(this.handlers.get(event.name) ?? []), ...(this.handlers.get("*") ?? [])];
     for (const handler of handlers) {
-      Promise.resolve()
+      const run = Promise.resolve()
         .then(() => handler(event))
-        .catch((error: unknown) => logger.error("Event handler failed", { event: event.name, error }));
+        .catch((error: unknown) => void logger.error("Event handler failed", { event: event.name, error }))
+        .finally(() => this.running.delete(run));
+      this.running.add(run);
     }
+  };
+
+  /** Resolves when every started handler has finished, so a shutdown loses no email or webhook. */
+  idle = async () => {
+    while (this.running.size > 0) await Promise.all(this.running);
   };
 }
 

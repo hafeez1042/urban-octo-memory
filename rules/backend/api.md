@@ -13,7 +13,7 @@
 | Conflict with existing data | 409 | `conflict` |
 | Fields or query not valid | 422 | `validation_failed` |
 | Too many requests | 429 | `rate_limited` |
-| Our fault / dependency down | 500 / 503 | `internal_error` / `database_unavailable` |
+| Our fault / dependency down | 500 / 503 | `internal_error` / `service_unavailable` |
 
 ## Contracts
 

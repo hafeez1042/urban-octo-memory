@@ -1,38 +1,125 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { eventBus } from "@repo/backend/lib/events/eventBus";
+import { eventBus, type IDomainEvent } from "@repo/backend/lib/events/eventBus";
+import { UserRoleEnum } from "@repo/types/lib/schema/user";
 import { registerSubscribers } from "../../src/subscribers";
 import { signInAs } from "../helpers/client";
+import { useLogs } from "../helpers/logs";
+import { noteRepository, noteService, useNotes } from "../helpers/notes";
+import { recordStatements } from "../helpers/statements";
 
+useNotes();
+const logs = useLogs();
+afterEach(registerSubscribers);
 const alice = signInAs("alice");
+const admin = signInAs("root", UserRoleEnum.ADMIN);
 
-describe("transactions and events", () => {
-  afterEach(registerSubscribers);
+/** Every event raised from now on. */
+const listen = () => {
+  const events: IDomainEvent[] = [];
+  eventBus.subscribe("*", (event) => void events.push(event));
+  return events;
+};
+const auditedEvents = async () => {
+  const { data } = (await admin.list("/audit-logs", { filter: { event: { startsWith: "note." } } })).body;
+  return data.map((entry: { event: string }) => entry.event);
+};
 
-  it("publishes after commit", async () => {
-    const names: string[] = [];
-    eventBus.subscribe("example_task.created", (event) => void names.push(event.name));
-    await alice.post("/example-tasks").send({ title: "Event" });
-    expect(names).toEqual(["example_task.created"]);
+describe("events", () => {
+  it("tell what happened, after it is saved", async () => {
+    await alice.get("/me");
+    const events = listen();
+    const seen: unknown[] = [];
+    eventBus.subscribe("note.created", async () => {
+      seen.push((await noteRepository.getAll({ deleted: true })).length);
+    });
+
+    const { id } = (await alice.post("/notes").send({ title: "Event" })).body.data;
+    await alice.patch(`/notes/${id}`).send({ title: "Changed", pages: null });
+    await alice.delete(`/notes/${id}`);
+    await eventBus.idle();
+
+    expect(events.map(({ name, payload }) => [name, payload])).toMatchObject([
+      ["note.created", { id, item: { title: "Event" } }],
+      ["note.updated", { id, item: { title: "Changed" }, changed: ["title"] }],
+      ["note.deleted", { id }],
+    ]);
   });
 
-  it("rolls the write back and stays silent when a step in the transaction fails", async () => {
-    await alice.get("/me");
-    const names: string[] = [];
-    eventBus.subscribe("*", (event) => void names.push(event.name));
+  it("reach other systems only when the change can no longer be taken back", async () => {
+    let isCommitted: boolean | undefined;
+    const statements: string[] = [];
+    eventBus.subscribe("note.created", () => {
+      isCommitted = statements.some((sql) => /COMMIT/.test(sql));
+    });
+    await recordStatements(() => alice.post("/notes").send({ title: "Announced" }), statements);
+    expect(isCommitted).toBe(true);
+  });
+
+  it("stay out when saving changes nothing", async () => {
+    const { id } = (await alice.post("/notes").send({ title: "Same" })).body.data;
+    const events = listen();
+    for (const body of [{ title: "Same" }, {}]) {
+      expect((await alice.patch(`/notes/${id}`).send(body)).status).toBe(200);
+    }
+    expect(events).toEqual([]);
+    expect(await auditedEvents()).toEqual(["note.created"]);
+  });
+
+  it("do not fail the request when a handler fails after the commit", async () => {
+    eventBus.subscribe("*", () => {
+      throw new Error("mail server down");
+    });
+    expect((await alice.post("/notes").send({ title: "Saved" })).status).toBe(201);
+    expect((await alice.get("/notes")).body.meta.total).toBe(1);
+    const failure = logs.entries().find((entry) => entry.message === "Event handler failed");
+    expect(failure).toMatchObject({ event: "user.created", error: expect.stringContaining("mail server down") });
+  });
+
+  it("cannot be raised outside a transaction, where a failure could not take them back", () => {
+    expect(() => eventBus.publishAfterCommit("note.created", { id: "1" })).toThrow("runInTransaction");
+  });
+
+  it("are finished before the API stops", async () => {
+    let isMailSent = false;
+    eventBus.subscribe("note.created", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      isMailSent = true;
+    });
+    await alice.post("/notes").send({ title: "Mail" });
+    expect(isMailSent).toBe(false);
+    await eventBus.idle();
+    expect(isMailSent).toBe(true);
+  });
+});
+
+describe("a failing step", () => {
+  it.each([
+    ["creating", (id: string) => alice.post("/notes").send({ title: `After ${id}` })],
+    ["changing", (id: string) => alice.patch(`/notes/${id}`).send({ title: "After" })],
+    ["deleting", (id: string) => alice.delete(`/notes/${id}`)],
+  ])("takes back %s, its audit entry and its event", async (_name, send) => {
+    const { id } = (await alice.post("/notes").send({ title: "Before" })).body.data;
+    const events = listen();
     eventBus.subscribeBeforeCommit(() => {
       throw new Error("boom");
     });
 
-    const response = await alice.post("/example-tasks").send({ title: "Never saved" });
-    expect(response.status).toBe(500);
-    expect(names).toEqual([]);
-    expect((await alice.get("/example-tasks")).body.meta.total).toBe(0);
+    expect((await send(id)).status).toBe(500);
+    expect(events).toEqual([]);
+    const { body } = await alice.get("/notes");
+    expect(body.data).toMatchObject([{ title: "Before", deleted_at: null, deleted_by: null }]);
+    registerSubscribers();
+    expect(await auditedEvents()).toEqual(["note.created"]);
   });
 
-  it("does not fail the request when an after-commit handler throws", async () => {
-    eventBus.subscribe("*", () => {
-      throw new Error("mail server down");
+  it("takes back every write of a service method", async () => {
+    const work = noteRepository.runInTransaction(async () => {
+      await noteService.create({ title: "one" });
+      await noteService.bulkCreate([{ title: "two" }, { title: "three" }]);
+      throw new Error("boom");
     });
-    expect((await alice.post("/example-tasks").send({ title: "Saved" })).status).toBe(201);
+    await expect(work).rejects.toThrow("boom");
+    expect((await admin.get("/notes")).body.meta.total).toBe(0);
+    expect(await auditedEvents()).toEqual([]);
   });
 });

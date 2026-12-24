@@ -9,12 +9,10 @@ import { env } from "./config/env";
 import { routes } from "./routes";
 import { registerSubscribers } from "./subscribers";
 
-const BODY_LIMIT = "100kb";
-
 export const buildApp = (): express.Application => {
   registerSubscribers();
   const app = express();
-  app.set("trust proxy", env.TRUST_PROXY_HOPS);
+  app.set("trust proxy", env.TRUST_PROXY_HOPS || false);
 
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, exposedHeaders: ["X-Request-Id"] }));
@@ -24,7 +22,6 @@ export const buildApp = (): express.Application => {
     res.setHeader("Cache-Control", "no-store");
     next();
   });
-  app.use(express.json({ limit: BODY_LIMIT }));
   app.use("/api/v1", routes);
   app.use(notFoundMiddleware);
   app.use(errorHandler);

@@ -3,6 +3,8 @@ import { type ApiErrorCodeEnum, ERROR_HTTP_STATUS, ERROR_MESSAGE } from "@repo/t
 export interface IAppErrorOptions {
   details?: string[];
   validationErrors?: Record<string, string[]>;
+  /** What really happened. Logged, never sent. */
+  cause?: unknown;
 }
 
 export class AppError extends Error {
@@ -17,7 +19,7 @@ export class AppError extends Error {
     message: string = ERROR_MESSAGE[code],
     options: IAppErrorOptions = {},
   ) {
-    super(message);
+    super(message, { cause: options.cause });
     this.name = new.target.name;
     this.statusCode = ERROR_HTTP_STATUS[code];
     this.details = options.details ?? [];

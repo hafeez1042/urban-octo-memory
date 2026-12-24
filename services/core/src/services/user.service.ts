@@ -2,6 +2,7 @@ import type { IPrincipal } from "@repo/backend/lib/auth/ITokenVerifier";
 import { isAppError } from "@repo/backend/lib/errors/AppError";
 import { ForbiddenError } from "@repo/backend/lib/errors/ForbiddenError";
 import { translateError } from "@repo/backend/lib/errors/translateError";
+import { logger } from "@repo/backend/lib/helpers/logger";
 import { BaseServices } from "@repo/backend/lib/services/BaseServices";
 import { ApiErrorCodeEnum } from "@repo/types/lib/errors";
 import { type IActor, type IUser, ROLE_PERMISSIONS, UserRoleEnum } from "@repo/types/lib/schema/user";
@@ -18,7 +19,10 @@ export class UserService extends BaseServices<IUser> {
     super(userRepository, { eventPrefix: "user" });
   }
 
-  /** Runs on every request, so a disabled user or a changed role takes effect at once. */
+  /**
+   * Runs on every request, so disabling a user takes effect at once. The role comes from the token:
+   * a role changed in Entra takes effect with the next token, about an hour later.
+   */
   resolveActor = async (principal: IPrincipal): Promise<IActor> => {
     const profile = {
       email: principal.email,
@@ -28,11 +32,14 @@ export class UserService extends BaseServices<IUser> {
     let user =
       (await userRepository.findByExternalId(principal.externalId)) ??
       (await this.provision({ ...profile, external_id: principal.externalId }));
-    if (!user.is_active || user.deleted_at) throw new ForbiddenError();
-
-    if (user.role !== profile.role || user.name !== profile.name || user.email !== profile.email) {
-      user = await this.update(user.id, profile);
+    if (!user.is_active || user.deleted_at) {
+      logger.warn("Disabled user refused", { userId: user.id });
+      throw new ForbiddenError();
     }
+
+    const isCurrent =
+      user.email === profile.email && user.name === profile.name && user.role === profile.role;
+    if (!isCurrent) user = await this.update(user.id, profile);
     const { id, name, email, role } = user;
     return { id, name, email, role, permissions: ROLE_PERMISSIONS[role] };
   };

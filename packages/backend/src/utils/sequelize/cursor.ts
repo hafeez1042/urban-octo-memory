@@ -17,6 +17,7 @@ export const cursorWhere = (cursor: string): WhereOptions => {
   }
   const [createdAt, id] = decoded;
   return {
+    created_at: { [Op.lte]: new Date(createdAt) },
     [Op.or]: [
       { created_at: { [Op.lt]: new Date(createdAt) } },
       { created_at: new Date(createdAt), id: { [Op.lt]: id } },

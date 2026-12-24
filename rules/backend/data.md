@@ -16,7 +16,8 @@
   count, update and delete. Return `undefined` only when the permission really covers everything, and say why.
 - Never filter by scope after the query: totals would leak.
 - `getSearchQuery(text)` says what `q` searches.
-- Clients can filter and sort only by model columns; raw SQL uses replacements, never string building.
+- Clients can filter and sort only by model columns, with values of the column's type (422 otherwise). Raw SQL uses
+  replacements, never string building.
 - Records are soft-deleted. Audit logs cannot be changed by anyone.
 
 ## Pagination: choose one per entity

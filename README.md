@@ -51,7 +51,7 @@ Whole project at once: put the plan, database schema and UI reference in `docs/`
 ## Before production
 
 - API: `NODE_ENV=production`, `AUTH_MODE=entra`, `ENTRA_TENANT_ID`, `ENTRA_AUDIENCE`, `DATABASE_URL`, `DATABASE_SSL=true`,
-  `CORS_ORIGIN`, and `TRUST_PROXY_HOPS` for the proxies in front of it.
+  `CORS_ORIGIN`, and `TRUST_PROXY_HOPS`: how many proxies are in front of it, nginx included.
 - Web image: build arguments `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_SCOPE`.
 - Entra app roles: `admin`, `member`, `viewer`. People without one get read-only access.
-- Run the `migrate` image before each new version.
+- Run the `migrate` image with the same settings before each new version.

@@ -7,20 +7,21 @@ const MAX_TEXT = 200;
 
 export const idParamSchema = z.object({ id: z.uuid() }).strict();
 
-const scalarSchema = z.union([z.string().max(500), z.number(), z.boolean(), z.null()]);
+const valueSchema = z.union([z.string().max(500), z.number(), z.boolean()]);
 const comparableSchema = z.union([z.string().max(100), z.number()]);
 const textSchema = z.string().max(MAX_TEXT);
 
 export const filterConditionsSchema = z
   .object({
-    eq: scalarSchema,
-    neq: scalarSchema,
+    eq: valueSchema.nullable(),
+    neq: valueSchema.nullable(),
     lt: comparableSchema,
     lte: comparableSchema,
     gt: comparableSchema,
     gte: comparableSchema,
-    in: z.array(scalarSchema).max(MAX_IN_VALUES),
-    nin: z.array(scalarSchema).max(MAX_IN_VALUES),
+    // Without null: SQL never finds it in a list, and `nin` with a null in it finds nothing at all.
+    in: z.array(valueSchema).max(MAX_IN_VALUES),
+    nin: z.array(valueSchema).max(MAX_IN_VALUES),
     contains: textSchema,
     startsWith: textSchema,
     endsWith: textSchema,

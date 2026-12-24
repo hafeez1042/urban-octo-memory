@@ -7,6 +7,7 @@ A change is done when its tests exist and everything passes:
 |---|---|---|
 | API behaviour | `services/core/tests/api/<plural>.test.ts` | real SQL, in-memory PostgreSQL (PGlite) |
 | Security, **mandatory** per route | `services/core/tests/security/<plural>.security.test.ts` | the same |
+| What every entity shares: base classes, errors, log, sign-in, limits | other files there, with the test-only `helpers/notes.ts` | the same |
 | Web flows | `frontend/web/e2e/<feature>.spec.ts` | built app, API mocked with real envelopes |
 | Every page: accessibility, overflow, dark mode | `frontend/web/e2e/layout.spec.ts` | the same |
 | UI kit | `packages/ui/tests` | vitest, jsdom |

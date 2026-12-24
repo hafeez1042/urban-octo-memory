@@ -11,7 +11,7 @@ class HealthController {
   };
 
   ready: RequestHandler = async (_req, res) => {
-    if (!(await healthService.isReady())) throw new AppError(ApiErrorCodeEnum.DATABASE_UNAVAILABLE);
+    if (!(await healthService.isReady())) throw new AppError(ApiErrorCodeEnum.SERVICE_UNAVAILABLE);
     res.json(OK);
   };
 }

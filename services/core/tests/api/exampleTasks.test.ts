@@ -22,11 +22,16 @@ describe("example tasks", () => {
   });
 
   it("reports every invalid field", async () => {
-    const response = await alice.post(PATH).send({ title: " ", completed: "maybe" });
+    const response = await alice.post(PATH).send({
+      title: " ",
+      description: "x".repeat(2001),
+      completed: "maybe",
+    });
 
     expect(response.status).toBe(422);
     expect(response.body.code).toBe("validation_failed");
-    expect(Object.keys(response.body.validationErrors).sort()).toEqual(["completed", "title"]);
+    expect(Object.keys(response.body.validationErrors).sort()).toEqual(["completed", "description", "title"]);
+    expect((await alice.post(PATH).send({ title: "x".repeat(201) })).status).toBe(422);
   });
 
   it("changes only the fields that were sent", async () => {

@@ -8,7 +8,8 @@ export enum ApiErrorCodeEnum {
   PAYLOAD_TOO_LARGE = "payload_too_large",
   RATE_LIMITED = "rate_limited",
   INTERNAL_ERROR = "internal_error",
-  DATABASE_UNAVAILABLE = "database_unavailable",
+  /** The database, or Microsoft's sign-in keys, cannot be reached. */
+  SERVICE_UNAVAILABLE = "service_unavailable",
 }
 
 export const ERROR_HTTP_STATUS: Record<ApiErrorCodeEnum, number> = {
@@ -21,7 +22,7 @@ export const ERROR_HTTP_STATUS: Record<ApiErrorCodeEnum, number> = {
   [ApiErrorCodeEnum.PAYLOAD_TOO_LARGE]: 413,
   [ApiErrorCodeEnum.RATE_LIMITED]: 429,
   [ApiErrorCodeEnum.INTERNAL_ERROR]: 500,
-  [ApiErrorCodeEnum.DATABASE_UNAVAILABLE]: 503,
+  [ApiErrorCodeEnum.SERVICE_UNAVAILABLE]: 503,
 };
 
 export const ERROR_MESSAGE: Record<ApiErrorCodeEnum, string> = {
@@ -34,5 +35,5 @@ export const ERROR_MESSAGE: Record<ApiErrorCodeEnum, string> = {
   [ApiErrorCodeEnum.PAYLOAD_TOO_LARGE]: "The request body exceeds the allowed size.",
   [ApiErrorCodeEnum.RATE_LIMITED]: "Too many requests. Try again shortly.",
   [ApiErrorCodeEnum.INTERNAL_ERROR]: "An unexpected error occurred.",
-  [ApiErrorCodeEnum.DATABASE_UNAVAILABLE]: "The service is temporarily unavailable.",
+  [ApiErrorCodeEnum.SERVICE_UNAVAILABLE]: "The service is temporarily unavailable.",
 };
