@@ -123,7 +123,11 @@ const git = (...args) =>
 const readReference = (file) => {
   if (existsSync(path.join(ROOT, file))) return read(file);
   const deletedIn = git("log", "-1", "--format=%H", "--diff-filter=D", "--", file).trim();
-  return git("show", `${deletedIn ? `${deletedIn}^` : "HEAD"}:${file}`);
+  try {
+    return git("show", `${deletedIn ? `${deletedIn}^` : "HEAD"}:${file}`);
+  } catch {
+    return fail(`This clone has too little history to find ${file}. Run "git fetch --unshallow" first.`);
+  }
 };
 
 /** The reference may have changed since this script was written. Better to stop than to leave out a step. */

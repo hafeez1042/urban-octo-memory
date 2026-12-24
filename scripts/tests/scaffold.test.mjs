@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { test as base } from "node:test";
 import { makeCopy } from "./helpers.mjs";
+
+const EXAMPLE = path.resolve(import.meta.dirname, "../../services/core/src/models/exampleTask.model.ts");
+/** Compares with ExampleTask, so there is nothing to test once a project has deleted it. */
+const test = (name, check) => base(name, { skip: !existsSync(EXAMPLE) && "ExampleTask was deleted" }, check);
 
 const makeProject = (t) =>
   makeCopy(
@@ -99,6 +105,12 @@ test("still works after the project deleted ExampleTask", (t) => {
   project.git("commit", "-qm", "later");
   scaffold(project, "Invoice");
   assert.match(project.read("services/core/src/models/invoice.model.ts"), /class Invoice extends Model/);
+
+  // A shallow clone, as in a pipeline or a cloud session.
+  project.write(".git/shallow", `${project.git("rev-parse", "HEAD")}\n`);
+  const { status, output } = project.run("scaffold.mjs", ["Refund"]);
+  assert.equal(status, 1);
+  assert.match(output, /^This clone has too little history .+ Run "git fetch --unshallow" first\.$/m);
 });
 
 test("refuses what would not work, and then writes nothing", (t) => {

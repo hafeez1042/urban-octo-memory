@@ -12,7 +12,10 @@ process.exit(Number(process.env.EXIT ?? 0));
 `;
 
 const setUp = (t) => {
-  const project = makeCopy(t, "frontend/web/e2e", "frontend/web/src/features", "tools/console/package.json");
+  const project = makeCopy(t, "frontend/web/e2e", "tools/console/package.json");
+  project.write("frontend/web/e2e/sample.spec.ts", "// Its own test\n");
+  project.git("add", "-A");
+  project.git("commit", "-qm", "sample");
   const calls = path.join(project.home, "calls.jsonl");
   const env = { ...makeProgram(project.home, "pnpm", FAKE_PNPM), CALLS: calls };
   /** What runs after these files were changed. */
@@ -45,8 +48,8 @@ test("runs only the browser tests that a change can break", (t) => {
     afterChanging(["README.md", "tools/console/notes.md", "services/core/src/app.ts"]).calls,
     [],
   );
-  assert.deepEqual(afterChanging(["frontend/web/src/features/example-tasks/ExampleTasksPage.tsx"]).calls, [
-    web("e2e/example-tasks.spec.ts", "e2e/layout.spec.ts"),
+  assert.deepEqual(afterChanging(["frontend/web/src/features/sample/SamplePage.tsx"]).calls, [
+    web("e2e/sample.spec.ts", "e2e/layout.spec.ts"),
   ]);
   assert.deepEqual(afterChanging(["frontend/web/e2e/auth.spec.ts"]).calls, [web("e2e/auth.spec.ts")]);
   assert.deepEqual(afterChanging(["frontend/web/src/lib/http.ts"]).calls, [all]);
