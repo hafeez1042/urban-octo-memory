@@ -71,6 +71,9 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The images are named after it, and otherwise after the folder.
+      COMPOSE_PROJECT_NAME: app
     steps:
       - uses: actions/checkout@v4
         with:
