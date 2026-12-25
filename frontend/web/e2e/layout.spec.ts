@@ -60,6 +60,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     test("signing in again over an open page is accessible and fits", async ({ page }) => {
       await signIn(page, UserRoleEnum.ADMIN);
       await mockActivity(page, 6, 3);
+      // The message is measured when it is there, not while it fades in.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/activity");
       const loadMore = page.getByRole("button", { name: "Load more" });
       await expect(loadMore).toBeVisible();
