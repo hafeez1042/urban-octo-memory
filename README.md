@@ -30,7 +30,7 @@ No database or Docker needed.
 ## Console
 
 `pnpm dev` starts it together with the app, `pnpm console` alone. It is for this computer only, and takes the next free
-port when 4400 is in use.
+port when 4400 is in use. For a fixed port, add `--port 4410` after `github:hafeez1042/pm-console` in `package.json`.
 
 1. New task: write down what you want, and discuss it with Claude if you like. It waits in the backlog.
 2. Add it to the queue: it is built, reviewed, tested and merged into the branch you are on.
