@@ -34,6 +34,7 @@ port when 4400 is in use.
 
 1. New task: write down what you want, and discuss it with Claude if you like. It waits in the backlog.
 2. Add it to the queue: it is built, reviewed, tested and merged into the branch you are on.
+3. When it has a migration, run `pnpm db:migrate` before you try it.
 
 A whole project at once: put the plan, database schema and UI reference in `docs/` and choose New plan, or run
 `pnpm autobuild` in a terminal. Both use the task list in `.pm/`.
