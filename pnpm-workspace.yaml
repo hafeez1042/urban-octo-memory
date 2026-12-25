@@ -2,4 +2,3 @@ packages:
   - "frontend/*"
   - "packages/*"
   - "services/*"
-  - "tools/*"

@@ -12,7 +12,6 @@ A change is done when its tests exist and everything passes:
 | Every page: accessibility, overflow, dark mode | `frontend/web/e2e/layout.spec.ts` | the same |
 | Web hooks, services, sign-in; UI kit | `frontend/web/tests`, `packages/ui/tests` | vitest, jsdom |
 | Lint rules, scaffold, autobuild | `scripts/tests` | throwaway copies of the repository |
-| Console | `tools/console/tests`, `tools/console/e2e` | the real server, with a fake Claude and Azure DevOps |
 
 No Docker or database needed. For a real server set `TEST_DATABASE_URL` (`pnpm test:db:up` starts one).
 

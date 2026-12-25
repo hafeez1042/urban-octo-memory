@@ -1,4 +1,0 @@
-* text=auto eol=lf
-*.woff2 binary
-# Built from the rest; nobody reads it in a diff
-dist/** -diff linguist-generated

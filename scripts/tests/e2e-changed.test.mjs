@@ -12,7 +12,7 @@ process.exit(Number(process.env.EXIT ?? 0));
 `;
 
 const setUp = (t) => {
-  const project = makeCopy(t, "frontend/web/e2e", "tools/console/package.json");
+  const project = makeCopy(t, "frontend/web/e2e");
   project.write("frontend/web/e2e/sample.spec.ts", "// Its own test\n");
   project.git("add", "-A");
   project.git("commit", "-qm", "sample");
@@ -38,23 +38,18 @@ const setUp = (t) => {
     specs,
   };
 };
-const CONSOLE = { folder: "tools/console", args: ["test:e2e"] };
 
 test("runs only the browser tests that a change can break", (t) => {
   const { afterChanging, web, specs } = setUp(t);
   const all = web(...specs.map((spec) => `e2e/${spec}`));
 
-  assert.deepEqual(
-    afterChanging(["README.md", "tools/console/notes.md", "services/core/src/app.ts"]).calls,
-    [],
-  );
+  assert.deepEqual(afterChanging(["README.md", "services/core/src/app.ts"]).calls, []);
   assert.deepEqual(afterChanging(["frontend/web/src/features/sample/SamplePage.tsx"]).calls, [
     web("e2e/sample.spec.ts", "e2e/layout.spec.ts"),
   ]);
   assert.deepEqual(afterChanging(["frontend/web/e2e/auth.spec.ts"]).calls, [web("e2e/auth.spec.ts")]);
   assert.deepEqual(afterChanging(["frontend/web/src/lib/http.ts"]).calls, [all]);
   assert.deepEqual(afterChanging(["frontend/web/src/features/new-thing/NewThingPage.tsx"]).calls, [all]);
-  assert.deepEqual(afterChanging(["tools/console/server/main.ts"]).calls, [CONSOLE]);
   assert.deepEqual(afterChanging(["packages/ui/src/patterns/Pager.tsx"]).calls, [all]);
   assert.deepEqual(afterChanging(["docker/nginx.conf"]).calls, [all]);
 });

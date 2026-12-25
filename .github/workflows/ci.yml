@@ -65,9 +65,7 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: |
-            frontend/web/playwright-report
-            tools/console/playwright-report
+          path: frontend/web/playwright-report
           retention-days: 7
 
   docker:

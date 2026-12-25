@@ -21,9 +21,5 @@ services/*/logs
 frontend/*/e2e
 frontend/*/playwright-report
 frontend/*/test-results
-tools/console/tests
-tools/console/e2e
-tools/console/playwright-report
-tools/console/test-results
 docs
 rules

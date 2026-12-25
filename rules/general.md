@@ -16,7 +16,6 @@ packages/backend   base classes, middleware, errors, context, events, auth
 packages/ui        design tokens, shadcn primitives, page patterns
 services/core      the API: routes → controllers → services → repositories → models
 frontend/web       the web app: features → queries/mutations → services → lib/http
-tools/console      the local console (pnpm console), never deployed
 scripts            scaffold, create-migration, autobuild, e2e-changed
 ```
 

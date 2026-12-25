@@ -18,8 +18,8 @@
     "db:migrate:status": "pnpm --filter @services/core db:migrate:status",
     "autobuild": "node scripts/autobuild.mjs",
     "test:e2e:changed": "node scripts/e2e-changed.mjs",
-    "test:e2e": "pnpm --recursive --workspace-concurrency=1 test:e2e",
-    "console": "pnpm --filter pm-console bundle && pnpm --filter pm-console start"
+    "test:e2e": "pnpm --filter @frontend/web test:e2e",
+    "console": "npx --yes --allow-git=root github:hafeez1042/pm-console"
   },
   "devDependencies": {
     "prettier": "^3.10.3",

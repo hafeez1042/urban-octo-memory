@@ -15,7 +15,7 @@ description: Repo-specific risk checklist for this app-template monorepo (Expres
 |---|---|---|
 | `packages/types/src/**` | Large | Consumed by both `services/core` and `frontend/web`. A schema/contract change can break API validation and the web client at once. Grep both consumers. |
 | `packages/backend/src/**` | Large | Base controller/service/repository, errors, middleware used by every backend slice. |
-| `packages/ui/src/**` | Large | Tokens, primitives and page patterns of the web app and the console. |
+| `packages/ui/src/**` | Large | Tokens, primitives and page patterns of the web app. |
 | `packages/eslint-config`, `packages/typescript-config`, `turbo.json`, `pnpm-workspace.yaml` | Large | Affects every package's build/lint. |
 | `services/core/src/config/env.ts` | Large | `env.ts` throws on boot if schema fails — a new required var without default crashes the API in any environment that lacks it. Check `.env.example` updated. |
 | `services/core/migrations/**` | Data | See migration checks. |

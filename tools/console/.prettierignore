@@ -1,8 +1,0 @@
-# Vendored from shadcn/ui
-ui/primitives
-*.md
-pnpm-lock.yaml
-dist
-playwright-report
-test-results
-.pm

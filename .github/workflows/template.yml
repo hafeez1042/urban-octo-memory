@@ -1,11 +1,10 @@
-# The tools around the application: scaffold, scripts and console. Runs only when one of them, or what they copy, changes.
+# The scripts around the application, such as the scaffold. Runs only when one of them, or what they copy, changes.
 name: Template
 
 on:
   pull_request:
     paths:
       - "scripts/**"
-      - "tools/**"
       - "packages/**"
       - "**/*xampleTask*"
       - "**/*example-task*"
@@ -40,7 +39,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm scaffold SampleItem && pnpm scaffold SampleEvent --cursor
-      - run: pnpm turbo run build lint check-types test --filter=!pm-console
+      - run: pnpm turbo run build lint check-types test
       - run: pnpm --filter @frontend/web exec playwright install --with-deps chromium
       - run: pnpm --filter @frontend/web test:e2e
 
