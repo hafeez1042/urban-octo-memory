@@ -27,6 +27,11 @@
       "cache": false,
       "persistent": true
     },
+    "//#console": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "cache": true

@@ -12,7 +12,7 @@ pnpm install
 cp services/core/.env.example services/core/.env
 docker compose up -d postgres     # or put your own PostgreSQL in services/core/.env
 pnpm build && pnpm db:migrate
-pnpm dev                          # http://localhost:3021
+pnpm dev                          # http://localhost:3021, and the console on http://localhost:4400
 ```
 
 Everything in Docker instead: `docker compose up --build`, then http://localhost:8080.
@@ -29,18 +29,21 @@ No database or Docker needed.
 
 ## Console
 
-```sh
-pnpm console                      # http://localhost:4400, or the next free port
-```
+`pnpm dev` starts it together with the app, `pnpm console` alone. It is for this computer only, and takes the next free
+port when 4400 is in use.
 
-Tasks, chats, Azure DevOps and MCP servers, on this computer only. It is a package of its own,
-[pm-console](https://github.com/hafeez1042/pm-console), and every start takes its newest version. That repository is
-private: git must be signed in to GitHub with an account that can read it.
+1. New task: write down what you want, and discuss it with Claude if you like. It waits in the backlog.
+2. Add it to the queue: it is built, reviewed, tested and merged into the branch you are on.
+
+A whole project at once: put the plan, database schema and UI reference in `docs/` and choose New plan, or run
+`pnpm autobuild` in a terminal. Both use the task list in `.pm/`.
+
+The console is a package of its own, [pm-console](https://github.com/hafeez1042/pm-console), and every start takes its
+newest version. That repository is private: git must be signed in to GitHub with an account that can read it. Without
+it, `pnpm dev` starts the app alone.
 
 `azure-pipelines.yml` runs the checks in Azure DevOps: create a pipeline from it, and for pull requests add it to the
 branch policies of `main` as build validation.
-
-Whole project at once: put the plan, database schema and UI reference in `docs/` and run `pnpm autobuild`.
 
 ## Before production
 

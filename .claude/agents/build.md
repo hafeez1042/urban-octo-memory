@@ -94,6 +94,9 @@ Workers always read the **repo copies**.
 Write JSON with 2-space indentation. Edit it with a small `node -e` script or the Write tool —
 never hand-edit partially.
 
+A task with `status: "backlog"` was written down in the console and is not decided yet. Leave it as it is, never
+build it, and do not count it as open work.
+
 ---
 
 ## Step 0 — Preflight and recovery (every run)

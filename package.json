@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev console",
     "lint": "turbo run lint",
     "format": "prettier --write .",
     "check-types": "turbo run check-types",
@@ -19,7 +19,7 @@
     "autobuild": "node scripts/autobuild.mjs",
     "test:e2e:changed": "node scripts/e2e-changed.mjs",
     "test:e2e": "pnpm --filter @frontend/web test:e2e",
-    "console": "npx --yes --allow-git=root github:hafeez1042/pm-console"
+    "console": "npx --yes --allow-git=root github:hafeez1042/pm-console || echo The console is closed. If it did not open, check that git can read github.com/hafeez1042/pm-console."
   },
   "devDependencies": {
     "prettier": "^3.10.3",

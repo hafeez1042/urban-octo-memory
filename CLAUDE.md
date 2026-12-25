@@ -23,11 +23,11 @@ Template for all projects: Express API, React web app, PostgreSQL, shared types 
 ## Commands
 
 ```bash
-pnpm dev                       # API on 3000, web on 3021
+pnpm dev                       # API on 3000, web on 3021, console on 4400
 pnpm scaffold Order            # new entity: API, screens, tests (--cursor for very large tables)
 pnpm db:migrate
 pnpm build && pnpm lint && pnpm check-types && pnpm test && pnpm test:e2e
-pnpm console                   # local console: tasks, chats, Azure DevOps, MCP
+pnpm console                   # only the console: tasks, chats, Azure DevOps, MCP
 pnpm autobuild                 # builds a whole plan from docs/, unattended
 ```
 

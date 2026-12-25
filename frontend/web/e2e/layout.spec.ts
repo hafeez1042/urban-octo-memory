@@ -69,6 +69,20 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectGoodLayout(page);
     });
 
+    test("the question before deleting is accessible and fits", async ({ page }) => {
+      await signIn(page, UserRoleEnum.ADMIN);
+      await mockData(page);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/example-tasks");
+      await page.getByRole("button", { name: `Actions for ${LONG_TEXT}` }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      const remove = page.getByRole("alertdialog").getByRole("button", { name: "Delete task" });
+      // Its text has to be readable then as well.
+      await remove.hover();
+      await expect(remove).toBeInViewport({ ratio: 1 });
+      await expectGoodLayout(page);
+    });
+
     for (const { path, ready } of PAGES) {
       test(`${path} is accessible and fits`, async ({ page }) => {
         await signIn(page, UserRoleEnum.ADMIN);
