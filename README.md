@@ -17,6 +17,9 @@ pnpm dev                          # http://localhost:3021, and the console on ht
 
 Everything in Docker instead: `docker compose up --build`, then http://localhost:8080.
 
+Several projects at once: give each its own ports in `services/core/.env`, `PORT` for the API and `CORS_ORIGIN` for the
+web app. For the database, change `127.0.0.1:5432` in `docker-compose.yml` and the port in `DATABASE_URL`.
+
 New entity with API, screens and tests: `pnpm scaffold Order` (`--cursor` for very large tables).
 
 ## Check

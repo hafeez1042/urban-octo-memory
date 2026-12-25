@@ -1,5 +1,4 @@
 # The whole application on this computer, with development sign-in. Not a production setup.
-name: app
 
 x-api-env: &api-env
   NODE_ENV: development
