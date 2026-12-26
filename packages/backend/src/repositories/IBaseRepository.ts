@@ -1,36 +1,27 @@
-import { IQueryStringParams } from "@repo/types/lib/types";
+import type { IApiMeta } from "@repo/types/lib/api";
+import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
 
-/** Generic repository contract parameterized by entity and primary-key types. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- `TUpdate` kept for shape-symmetry with IBaseServices/BaseServices
-export interface IBaseRepository<T, I = number, TCreate = T, TUpdate = T> {
-  getAll(queryParams: Omit<IQueryStringParams, "cursor">): Promise<T[]>;
+export interface IPage<T> {
+  items: T[];
+  meta: IApiMeta;
+}
 
-  getAllWithCursor(
-    queryParams: IQueryStringParams,
-    cursorComparison: "lt" | "gt"
-  ): Promise<{ items: T[]; nextCursor: I | null }>;
+export interface IUpdateResult<T> {
+  item: T;
+  /** Fields that really got another value. Empty: nothing was written. */
+  changed: string[];
+}
 
-  getById(id: I): Promise<T | null>;
-
-  findOne(queryParams: IQueryStringParams): Promise<T | null>;
-
-  create(data: TCreate): Promise<T>;
-
-  update(
-    id: I | undefined,
-    data: Partial<T>,
-    upsert?: boolean
-  ): Promise<T | null>;
-
-  updateMany(query: IQueryStringParams, updateData: Partial<T>): Promise<void>;
-
-  delete(id: I): Promise<void>;
-
+export interface IBaseRepository<T> {
+  getPage(query: IQueryStringParams): Promise<IPage<T>>;
+  getAll(query: IQueryOptions): Promise<T[]>;
+  count(query: IQueryOptions): Promise<number>;
+  getById(id: string): Promise<T | null>;
+  findOne(query: IQueryOptions): Promise<T | null>;
+  create(data: Partial<T>): Promise<T>;
   bulkCreate(data: Partial<T>[]): Promise<T[]>;
-
-  bulkUpdate(updateData: (Partial<T> & { id: I })[]): Promise<void>;
-
-  bulkDelete(query: IQueryStringParams): Promise<void>;
-
-  getSearchQuery?: (searchString: string) => unknown;
+  /** Throws `NotFoundError` when the row is missing or out of scope. */
+  update(id: string, data: Partial<T>): Promise<IUpdateResult<T>>;
+  delete(id: string): Promise<void>;
+  runInTransaction<R>(work: () => Promise<R>): Promise<R>;
 }

@@ -1,8 +1,5 @@
 {
   "extends": "@repo/typescript-config/nodejs.json",
-  "compilerOptions": {
-    "outDir": "lib"
-  },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "lib"]
+  "compilerOptions": { "rootDir": "src", "outDir": "lib" },
+  "include": ["src"]
 }

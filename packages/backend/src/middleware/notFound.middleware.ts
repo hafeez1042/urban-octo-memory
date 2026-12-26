@@ -1,8 +1,6 @@
-import { RequestHandler } from "express";
-import { ApiErrorCodeEnum } from "@repo/types/lib/errors";
-import { AppError } from "../errors/AppError";
+import type { RequestHandler } from "express";
+import { NotFoundError } from "../errors/NotFoundError";
 
-/** Converts unmatched routes to the shared API error envelope. */
-export const notFoundMiddleware: RequestHandler = (_req, _res, next) => {
-  next(new AppError(ApiErrorCodeEnum.NOT_FOUND));
+export const notFoundMiddleware: RequestHandler = () => {
+  throw new NotFoundError();
 };

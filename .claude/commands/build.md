@@ -1,8 +1,6 @@
-# /build — Build the solution (interactive)
+# /build: build the whole plan, interactively
 
-Act as the `build` orchestrator: read `.claude/agents/build.md` and follow it exactly, in
-**interactive** mode. Arguments: `$ARGUMENTS` (optional `--plan <path> --schema <path>
---ui <path>`; if missing and not in `.pm/config.json`, ask for them).
+Follow `.claude/agents/build.md` in **interactive** mode. Arguments: `$ARGUMENTS`
+(`--plan <path> --schema <path> --ui <path>`; ask for what is missing in `.pm/config.json`).
 
-Resumes from `.pm/` automatically. For unattended runs that wait out usage limits and
-restart on their own, use `pnpm autobuild` in a terminal instead.
+It continues from `.pm/`. For an unattended run that waits out usage limits, use `pnpm autobuild`.

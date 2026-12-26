@@ -1,210 +1,227 @@
-import { Model, Transaction, Op, WhereOptions, DatabaseError, Identifier } from "sequelize";
-import { MakeNullishOptional } from "sequelize/types/utils";
+import {
+  Op,
+  Transaction,
+  type AbstractDataType,
+  type FindOptions,
+  type IncludeOptions,
+  type Model,
+  type ModelStatic,
+  type WhereOptions,
+} from "sequelize";
+import type { IQueryOptions, IQueryStringParams } from "@repo/types/lib/types";
+import { SYSTEM_FIELDS } from "@repo/types/lib/types.sql";
+import { requestContext } from "../context/requestContext";
+import { NotFoundError } from "../errors/NotFoundError";
+import { ValidationError } from "../errors/ValidationError";
+import { eventBus, type IDomainEvent } from "../events/eventBus";
+import { cursorWhere, encodeCursor } from "../utils/sequelize/cursor";
+import { isExactNumber, isSameNumber } from "../utils/sequelize/exactNumber";
+import { buildOrder, buildWhere, type IQueryRules } from "../utils/sequelize/generateSequelizeQuery";
+import type { IBaseRepository, IPage, IUpdateResult } from "./IBaseRepository";
 
-import { IQueryStringParams } from "@repo/types/lib/types";
-import { IBaseAttributes } from "@repo/types/lib/types.sql";
+/**
+ * `offset`: page numbers and a total. The default; right for lists people browse.
+ * `cursor`: next page only, newest first, no total. For large or fast-growing tables, where
+ * counting and deep offsets are slow and new rows would shift the pages.
+ */
+export type IPaginationMode = "offset" | "cursor";
 
-import { getData, getDataArray } from "../utils/sequelize/sequelizeUtils";
-import { generateSequelizeQuery } from "../utils/sequelize/generateSequelizeQuery";
-import { ConflictError } from "../errors/ConflictError";
-import { InternalServerError } from "../errors/InternalServerError";
-import { IBaseRepository } from "./IBaseRepository";
+/** Column names with their type. Computed columns are not in the table, so no query can use them. */
+const columnsOf = (model: ModelStatic<Model>) =>
+  new Map(
+    Object.entries(model.getAttributes())
+      // `init` turns every declared type into an instance.
+      .map(([name, { type }]) => [name, (type as AbstractDataType).key] as const)
+      .filter(([, type]) => type !== "VIRTUAL"),
+  );
 
-/** Generic Sequelize repository base, parameterized by its entity and identifier types. */
-export abstract class BaseRepository<T extends IBaseAttributes<I>, I = number>
-  implements IBaseRepository<T, I>
-{
-  protected model: typeof Model & (new () => Model<T>);
+export abstract class BaseRepository<
+  T extends { id: string; created_at: Date },
+> implements IBaseRepository<T> {
+  protected readonly pagination: IPaginationMode = "offset";
+  private readonly columns: ReadonlyMap<string, string>;
 
-  protected constructor(model: typeof Model & (new () => Model<T, T>)) {
-    this.model = model;
+  protected constructor(protected readonly model: ModelStatic<Model>) {
+    this.columns = columnsOf(model);
   }
 
-  async getAll(query: IQueryStringParams): Promise<T[]> {
-    const sequelizeQuery = generateSequelizeQuery(query, this.getSearchQuery);
-    const whereOptions = sequelizeQuery?.where || {};
+  /** The `q` search condition. `text` is already LIKE-escaped. */
+  protected abstract getSearchQuery(text: string): WhereOptions;
 
-    const results = await this.model.findAll({
-      order: sequelizeQuery.order,
-      where: {
-        ...whereOptions,
-      } as WhereOptions<T>,
-      ...(sequelizeQuery.paranoid === false ? { paranoid: false } : {}),
+  /**
+   * Rows the current actor may touch, applied to every read, count, update and delete.
+   * Return `undefined` only when every permitted role may see every row.
+   */
+  protected abstract getScope(): WhereOptions | undefined;
+
+  /**
+   * Related records loaded when the caller passes `expand`: `{ customer: customerRepository }`.
+   * They follow the scope of their own repository, so one the person may not see is null.
+   */
+  protected getRelated(): Record<string, Pick<BaseRepository<T>, "asRelated">> {
+    return {};
+  }
+
+  asRelated(as: string): IncludeOptions {
+    return { model: this.model, as, required: false, where: this.getScope() };
+  }
+
+  async getPage(query: IQueryStringParams): Promise<IPage<T>> {
+    if (this.pagination === "cursor") return this.getCursorPage(query);
+    if (query.cursor) throw new ValidationError({ "query.cursor": ["Use skip and limit here"] });
+    const [items, total] = [await this.getAll(query), await this.count(query)];
+    return { items, meta: { total, limit: query.limit, skip: query.skip ?? 0 } };
+  }
+
+  async getAll(query: IQueryOptions): Promise<T[]> {
+    const rows = await this.model.findAll({
+      ...this.findOptions(query),
+      order: buildOrder(query, this.rules()),
+      limit: query.limit,
+      offset: query.skip,
     });
-    return getDataArray(results);
+    return rows.map(this.toPlain);
   }
 
-  async getAllWithCursor(
-    query: IQueryStringParams,
-    cursorComparison: "lt" | "gt" = "gt"
-  ): Promise<{ items: T[]; nextCursor: I | null }> {
-    const sequelizeQuery = generateSequelizeQuery(query, this.getSearchQuery);
-    const whereOptions = { ...(sequelizeQuery?.where || {}) } as Record<string, unknown>;
+  count(query: IQueryOptions): Promise<number> {
+    const { where, paranoid, transaction } = this.findOptions(query);
+    return this.model.count({ where, paranoid, transaction });
+  }
 
-    if (query.cursor) {
-      const operator = cursorComparison === "gt" ? Op.gt : Op.lt;
-      const existingIdClause = (whereOptions.id as object | undefined) || {};
-      whereOptions.id = { ...existingIdClause, [operator]: query.cursor };
-    }
+  async getById(id: string): Promise<T | null> {
+    const row = await this.findRow(id);
+    return row && this.toPlain(row);
+  }
 
-    const results = await this.model.findAll({
-      order: sequelizeQuery.order,
-      where: whereOptions as WhereOptions<T>,
-      limit: query.limit, // Limit should still be applied
+  async findOne(query: IQueryOptions): Promise<T | null> {
+    const row = await this.model.findOne({
+      ...this.findOptions(query),
+      order: buildOrder(query, this.rules()),
     });
-    const items = getDataArray(results) as T[];
-
-    const lastItem =
-      items.length >= (query?.limit || 0) ? items[items.length - 1] : null;
-    const nextCursor = (lastItem?.id ?? null) as I | null;
-
-    return {
-      items,
-      nextCursor,
-    };
+    return row && this.toPlain(row);
   }
 
-  async getById(id: I): Promise<T | null> {
-    const response = await this.model.findByPk(id as unknown as Identifier);
-    return response ? getData(response) : null;
-  }
-
-  async findOne(query: IQueryStringParams): Promise<T | null> {
-    const results = await this.model.findOne({
-      ...generateSequelizeQuery(query, this.getSearchQuery),
+  async create(data: Partial<T>): Promise<T> {
+    const row = await this.model.create(this.stamp(data, ["created_by", "updated_by"]), {
+      transaction: requestContext.transaction(),
     });
-
-    if (!results) {
-      return null;
-    }
-    return getData(results);
-  }
-
-  async create(data: T): Promise<T> {
-    if (!data) {
-      throw new Error("Invalid data");
-    }
-    const transaction: Transaction = await this.model.sequelize!.transaction();
-    try {
-      const response: Model<T> = await this.model.create(
-        data as unknown as MakeNullishOptional<T>,
-        {
-          transaction,
-        }
-      );
-      await transaction.commit();
-      return getData(response);
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
-  }
-
-  async update(
-    id: I,
-    data: Partial<T>,
-    upsert?: boolean
-  ): Promise<T | null> {
-    const transaction: Transaction = await this.model.sequelize!.transaction();
-    try {
-      const entry = await this.model.findByPk(id as unknown as Identifier, { transaction });
-      if (!entry) {
-        if (!upsert) {
-          await transaction.rollback();
-          throw new Error("Not Found");
-        } else {
-          const response = await this.create(data as T);
-          await transaction.commit();
-
-          return response;
-        }
-      }
-
-      const updatedEntry = await entry.update(data, { transaction });
-      await transaction.commit();
-      return getData(updatedEntry);
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
-  }
-
-  async updateMany(
-    query: IQueryStringParams,
-    updateData: Partial<T>
-  ): Promise<void> {
-    await this.model.update(updateData, {
-      where: generateSequelizeQuery(query).where!,
-    });
-  }
-
-  async delete(id: I): Promise<void> {
-    const transaction: Transaction = await this.model.sequelize!.transaction();
-    try {
-      const entry = await this.model.findByPk(id as unknown as Identifier);
-      if (!entry) {
-        throw new Error("Not Found");
-      }
-
-      await entry.destroy({ transaction });
-
-      await transaction.commit();
-    } catch (error) {
-      await transaction.rollback();
-      if (
-        (error as DatabaseError).name === "SequelizeForeignKeyConstraintError"
-      ) {
-        throw new ConflictError(
-          "Conflict: Unable to delete the resource as it is referenced by another resource."
-        );
-      }
-      throw error;
-    }
-  }
-
-  async bulkDelete(query: IQueryStringParams): Promise<void> {
-    await this.model.destroy(generateSequelizeQuery(query));
+    return this.toPlain(row);
   }
 
   async bulkCreate(data: Partial<T>[]): Promise<T[]> {
-    if (!data || data.length === 0) {
-      throw new Error("Invalid data");
-    }
-    const transaction: Transaction = await this.model.sequelize!.transaction();
-    try {
-      const responses = await this.model.bulkCreate(data as MakeNullishOptional<T>[], {
-        transaction,
-      });
-      await transaction.commit();
-      return getDataArray(responses);
-    } catch (error) {
-      await transaction.rollback();
-      console.error(error);
-      throw new InternalServerError();
-    }
+    const rows = await this.model.bulkCreate(
+      data.map((item) => this.stamp(item, ["created_by", "updated_by"])),
+      { transaction: requestContext.transaction(), validate: true },
+    );
+    return rows.map(this.toPlain);
   }
 
-  async bulkUpdate(data: (Partial<T> & { id: I })[]) {
-    const transaction: Transaction = await this.model.sequelize!.transaction();
-    try {
-      const updatedEntries: T[] = [];
-
-      for (const item of data) {
-        const entry = await this.model.findByPk(item.id as unknown as Identifier, { transaction });
-
-        if (!entry) {
-          throw new Error(`Not Found: ${item.id}`);
-        }
-
-        const updatedEntry = await entry.update(item, { transaction });
-        updatedEntries.push(getData(updatedEntry));
-      }
-      await transaction.commit();
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+  /** A form sends every field, so the row decides which of them are changes. */
+  async update(id: string, data: Partial<T>): Promise<IUpdateResult<T>> {
+    const row = await this.requireRow(id);
+    for (const [column, value] of Object.entries(this.stamp(data, []))) {
+      const isSame = isExactNumber(this.columns.get(column)) && isSameNumber(row.get(column), value);
+      if (!isSame) row.set(column, value);
     }
+    const changed = row.changed() || [];
+    if (changed.length > 0) {
+      row.set(this.stamp({}, ["updated_by"]));
+      // The database has the last word, for example when it rounds an amount.
+      await row.save({ transaction: requestContext.transaction(), returning: true });
+    }
+    return { item: this.toPlain(row), changed };
   }
 
-  abstract getSearchQuery: (searchText: string) => WhereOptions<T>;
+  delete(id: string): Promise<void> {
+    return this.runInTransaction(async () => {
+      const row = await this.requireRow(id);
+      const transaction = requestContext.transaction();
+      await row.update({ deleted_by: requestContext.actorId() }, { transaction });
+      await row.destroy({ transaction });
+    });
+  }
+
+  /** Joins the open transaction, or opens one and releases queued events after commit. */
+  async runInTransaction<R>(work: () => Promise<R>): Promise<R> {
+    if (requestContext.transaction()) return work();
+    const { sequelize } = this.model;
+    if (!sequelize) throw new Error("Model is not initialised");
+
+    const pendingEvents: IDomainEvent[] = [];
+    const result = await sequelize.transaction((transaction) =>
+      requestContext.run({ transaction, pendingEvents }, async () => {
+        const value = await work();
+        await eventBus.runBeforeCommit(pendingEvents);
+        return value;
+      }),
+    );
+    pendingEvents.forEach(eventBus.dispatch);
+    return result;
+  }
+
+  private async getCursorPage(query: IQueryStringParams): Promise<IPage<T>> {
+    if (query.skip) throw new ValidationError({ "query.skip": ["Use cursor here"] });
+    if (query.orderBy || query.order)
+      throw new ValidationError({ "query.orderBy": ["Always newest first here"] });
+
+    const options = this.findOptions(query);
+    const clauses = [options.where ?? {}, ...(query.cursor ? [cursorWhere(query.cursor)] : [])];
+    const rows = await this.model.findAll({
+      ...options,
+      where: { [Op.and]: clauses },
+      order: [
+        ["created_at", "DESC"],
+        ["id", "DESC"],
+      ],
+      limit: query.limit + 1,
+    });
+    const items = rows.slice(0, query.limit).map(this.toPlain);
+    const last = items.at(-1);
+    const nextCursor = rows.length > query.limit && last ? encodeCursor(last) : null;
+    return { items, meta: { limit: query.limit, nextCursor } };
+  }
+
+  private rules(): IQueryRules {
+    return {
+      columns: this.columns,
+      search: (text) => this.getSearchQuery(text),
+      scope: this.getScope(),
+    };
+  }
+
+  private findOptions(query: IQueryOptions): FindOptions {
+    return {
+      where: buildWhere(query, this.rules()),
+      include: query.expand ? this.getIncludes() : undefined,
+      paranoid: !query.deleted,
+      transaction: requestContext.transaction(),
+    };
+  }
+
+  private getIncludes(): IncludeOptions[] {
+    return Object.entries(this.getRelated()).map(([as, repository]) => repository.asRelated(as));
+  }
+
+  private findRow(id: string, options?: FindOptions) {
+    return this.model.findOne({ ...this.findOptions({ filter: { id: { eq: id } } }), ...options });
+  }
+
+  /** Locks the row, so changes wait for each other. Records that refer to it can still be added. */
+  private async requireRow(id: string) {
+    const row = await this.findRow(id, { lock: Transaction.LOCK.NO_KEY_UPDATE });
+    if (!row) throw new NotFoundError();
+    return row;
+  }
+
+  /** Drops system fields and fields without a value, then sets the given audit columns to the actor. */
+  private stamp(data: Partial<T>, auditColumns: string[]): Record<string, unknown> {
+    const system = new Set<string>(SYSTEM_FIELDS);
+    const values = Object.entries(data).filter(([key, value]) => value !== undefined && !system.has(key));
+    const audit = auditColumns
+      .filter((column) => this.columns.has(column))
+      .map((column) => [column, requestContext.actorId()]);
+    return Object.fromEntries([...values, ...audit]);
+  }
+
+  private toPlain = (row: Model): T => row.get({ plain: true }) as T;
 }

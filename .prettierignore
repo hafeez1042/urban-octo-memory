@@ -1,0 +1,6 @@
+# Vendored from shadcn/ui
+packages/ui/src/primitives
+# Tables stay compact: Claude reads these files with every task
+*.md
+pnpm-lock.yaml
+.pm

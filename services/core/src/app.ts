@@ -3,25 +3,28 @@ import express from "express";
 import helmet from "helmet";
 import { errorHandler } from "@repo/backend/lib/middleware/errorHandler";
 import { notFoundMiddleware } from "@repo/backend/lib/middleware/notFound.middleware";
-import { requestIdMiddleware } from "./middlewares/requestId.middleware";
+import { requestContextMiddleware } from "@repo/backend/lib/middleware/requestContext.middleware";
+import { requestLogMiddleware } from "@repo/backend/lib/middleware/requestLog.middleware";
+import { env } from "./config/env";
 import { routes } from "./routes";
-import env from "./config/env";
+import { registerSubscribers } from "./subscribers";
 
-export function buildApp(): express.Application {
+export const buildApp = (): express.Application => {
+  registerSubscribers();
   const app = express();
+  app.set("trust proxy", env.TRUST_PROXY_HOPS || false);
 
-  app.use(cors({ origin: env.CORS_ORIGIN }));
   app.use(helmet());
-  app.use(requestIdMiddleware);
-  app.use(express.json({ limit: "1mb" }));
-
-  app.get("/health", (_request, response) => {
-    response.json({ status: "ok" });
+  app.use(cors({ origin: env.CORS_ORIGIN, exposedHeaders: ["X-Request-Id"] }));
+  app.use(requestContextMiddleware);
+  app.use(requestLogMiddleware);
+  app.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
   });
   app.use("/api/v1", routes);
-
   app.use(notFoundMiddleware);
   app.use(errorHandler);
 
   return app;
-}
+};

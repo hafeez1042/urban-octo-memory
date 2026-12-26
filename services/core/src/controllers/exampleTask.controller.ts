@@ -2,9 +2,9 @@ import { BaseController } from "@repo/backend/lib/controller/BaseController";
 import type { IExampleTask } from "@repo/types/lib/schema/exampleTask";
 import { exampleTaskService } from "../services/exampleTask.service";
 
-export class ExampleTaskController extends BaseController<IExampleTask, string> {
+export class ExampleTaskController extends BaseController<IExampleTask> {
   constructor() {
-    super(exampleTaskService, "uuid");
+    super(exampleTaskService);
   }
 }
 

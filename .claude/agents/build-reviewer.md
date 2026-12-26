@@ -1,6 +1,6 @@
 ---
 name: build-reviewer
-description: Independent verifier for a build task — checks the uncommitted diff against the task's acceptance criteria and CLAUDE.md invariants, and re-runs every gate itself. Read-only; returns PASS/FAIL with findings. Spawned by the `build` orchestrator.
+description: Independent verifier for a build task — checks the uncommitted diff against the task's acceptance criteria and CLAUDE.md rules, and re-runs every gate itself. Read-only; returns PASS/FAIL with findings. Spawned by the `build` orchestrator.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -15,21 +15,15 @@ untracked files) against one task, or run the final gate.
 2. **Acceptance** — each `acceptance` item is implemented and exercised by a test. Each
    `tables` entry has model + migration with matching columns, indexes, FKs. Each `uiRefs`
    screen exists, is routed, and follows the reference (grep `docs/ui/` for it).
-3. **Invariants** — check the diff against every `CLAUDE.md` invariant and red flag:
-   base classes, types only in `@repo/types`, no `export default`, layering, no
-   `process.env` outside config, `paranoid: true`, no client-supplied audit fields,
-   transactions for multi-writes, events after commit, pagination, scope in the query,
-   hooks-only data access in components, tokens-only styling.
-4. **Tests present** — api, service, security (every new/changed endpoint: auth, role,
-   scope, mass assignment, injection, error hygiene), Playwright spec for the feature.
+3. **Invariants** — check the diff against every "Never" in `CLAUDE.md`, the `security-check` skill, and for screens `rules/frontend/ui-ux.md`:
+   right page type, one main action, nothing unnecessary, all states.
+4. **Tests present** — everything `rules/testing.md` asks for, for each new or changed endpoint and flow.
    `git diff` must contain no `.skip(`, `.only(`, `waitForTimeout`, deleted or loosened
    assertions.
 5. **Gates** — run them yourself; do not trust the worker's report:
    ```bash
-   pnpm test:db:up
    pnpm build && pnpm lint && pnpm check-types
-   pnpm --filter @services/core test
-   pnpm --filter @frontend/web test
+   pnpm test
    pnpm test:e2e:changed
    ```
    Only affected specs per task — never the full e2e suite here, except for a

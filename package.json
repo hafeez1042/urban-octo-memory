@@ -3,12 +3,13 @@
   "private": true,
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev",
+    "dev": "turbo run dev console",
     "lint": "turbo run lint",
-    "format": "prettier --write \"**/*.{ts,tsx,md,json,yml,yaml}\"",
+    "format": "prettier --write .",
     "check-types": "turbo run check-types",
     "scaffold": "node scripts/scaffold.mjs",
-    "test": "turbo run test",
+    "test": "turbo run test && pnpm test:scripts",
+    "test:scripts": "node --test \"scripts/tests/*.test.mjs\"",
     "test:coverage": "turbo run test:coverage",
     "test:db:up": "docker compose -f docker-compose.test.yml up -d --wait",
     "test:db:down": "docker compose -f docker-compose.test.yml down -v",
@@ -16,15 +17,17 @@
     "db:migrate:undo": "pnpm --filter @services/core db:migrate:undo",
     "db:migrate:status": "pnpm --filter @services/core db:migrate:status",
     "autobuild": "node scripts/autobuild.mjs",
-    "test:e2e:changed": "node scripts/e2e-changed.mjs"
+    "test:e2e:changed": "node scripts/e2e-changed.mjs",
+    "test:e2e": "pnpm --filter @frontend/web test:e2e",
+    "console": "npx --yes --allow-git=root github:hafeez1042/pm-console || echo The console is closed. If it did not open, check that git can read github.com/hafeez1042/pm-console."
   },
   "devDependencies": {
-    "prettier": "^3.6.2",
-    "turbo": "^2.6.1",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.17",
     "typescript": "5.9.2"
   },
   "packageManager": "pnpm@9.0.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   }
 }

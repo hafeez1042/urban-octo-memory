@@ -1,10 +1,8 @@
-export interface IApiResponse<T = unknown> {
-  version: "v1";
-  success: boolean;
-  data?: T;
-  message?: string;
-  errors?: string[];
-  correlationId?: string;
+export interface IApiMeta {
+  total?: number;
+  limit?: number;
+  skip?: number;
+  nextCursor?: string | null;
 }
 
 export interface IAPIV1Response<T = unknown> {
@@ -13,12 +11,8 @@ export interface IAPIV1Response<T = unknown> {
   data?: T;
   message?: string;
   errors?: string[];
-  correlation_id?: string;
   code?: string;
-}
-
-export interface IListResponse<T> {
-  items: T[];
-  total?: number;
-  nextCursor?: string;
+  validationErrors?: Record<string, string[]>;
+  meta?: IApiMeta;
+  requestId?: string;
 }
