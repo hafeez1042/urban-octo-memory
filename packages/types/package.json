@@ -18,7 +18,7 @@
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "eslint": "^9.39.5",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "exports": {
     "./lib/*": "./lib/*.js",
