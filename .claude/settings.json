@@ -13,6 +13,18 @@
       "Bash(git clean *)"
     ]
   },
+  "extraKnownMarketplaces": {
+    "heydamir": {
+      "source": {
+        "source": "github",
+        "repo": "heydamir/unslop",
+        "ref": "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "unslop@heydamir": true
+  },
   "hooks": {
     "PreToolUse": [
       {
