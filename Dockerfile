@@ -1,4 +1,4 @@
-FROM node:22-alpine AS source
+FROM node:26-alpine AS source
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 WORKDIR /app
 COPY . .
@@ -7,7 +7,7 @@ RUN pnpm install --frozen-lockfile
 FROM source AS api-build
 RUN pnpm turbo run build --filter=@services/core && pnpm --filter @services/core deploy --prod /out
 
-FROM node:22-alpine AS api
+FROM node:26-alpine AS api
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=api-build /out ./
