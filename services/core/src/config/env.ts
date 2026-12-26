@@ -16,6 +16,9 @@ const envSchema = z
     DATABASE_SSL: z.stringbool().optional(),
     // Browsers compare the text, so a slash at the end would silently block the web app.
     CORS_ORIGIN: z.string().refine(isOrigin, "must look like https://app.example.com").optional(),
+    // The top folder of the repository, because pnpm starts the API in `services/core`.
+    LOG_DIR: z.string().default("../../logs"),
+    LOG_KEEP_DAYS: z.coerce.number().int().positive().default(90),
     LOG_LEVEL: z.enum(["error", "warn", "info", "debug"]).default("info"),
     TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
