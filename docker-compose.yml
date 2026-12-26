@@ -1,4 +1,5 @@
 # The whole application on this computer, with development sign-in. Not a production setup.
+# Every container writes one file a day to `logs`. The API deletes the old ones.
 
 x-api-env: &api-env
   NODE_ENV: development
@@ -6,10 +7,27 @@ x-api-env: &api-env
   DATABASE_URL: postgres://app:app@postgres:5432/app_dev
   CORS_ORIGIN: http://localhost:8080
   TRUST_PROXY_HOPS: "1"
+  LOG_KEEP_DAYS: "90"
 
 services:
+  # Each container has its own user, and all of them write to this folder.
+  logs:
+    image: postgres:16-alpine
+    command: chmod 777 /logs
+    volumes: ["./logs:/logs"]
+
   postgres:
     image: postgres:16-alpine
+    # The last two keep the content of the rows out of the log.
+    command: >
+      postgres
+      -c logging_collector=on
+      -c log_directory=/logs
+      -c log_filename=postgres-%Y-%m-%d.log
+      -c log_file_mode=0644
+      -c log_rotation_size=0
+      -c log_error_verbosity=terse
+      -c log_min_error_statement=panic
     environment:
       POSTGRES_DB: app_dev
       POSTGRES_USER: app
@@ -18,6 +36,9 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./logs:/logs
+    depends_on:
+      logs: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d app_dev"]
       interval: 2s
@@ -26,13 +47,19 @@ services:
 
   migrate:
     build: { context: ., target: migrate }
+    command:
+      - sh
+      - -c
+      - set -o pipefail; node_modules/.bin/sequelize-cli db:migrate 2>&1 | tee -a "/logs/migrate-$$(date +%F).log"
     environment: *api-env
+    volumes: ["./logs:/logs"]
     depends_on:
       postgres: { condition: service_healthy }
 
   api:
     build: { context: ., target: api }
     environment: *api-env
+    volumes: ["./logs:/logs"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -41,6 +68,9 @@ services:
       context: .
       target: web
       args: { VITE_AUTH_MODE: dev }
+    environment:
+      ACCESS_LOG: /logs/web-$$day.log
+    volumes: ["./logs:/logs"]
     ports:
       - "127.0.0.1:8080:8080"
     depends_on: [api]
