@@ -34,17 +34,36 @@ const library = {
   ],
   message: "Use @repo/ui. Add what is missing there, from shadcn.",
 };
+const icons = {
+  group: [
+    "react-icons",
+    "react-icons/*",
+    "@heroicons/*",
+    "@fortawesome/*",
+    "@tabler/icons-react",
+    "@phosphor-icons/*",
+  ],
+  message: "One icon set: lucide-react.",
+};
 const outside = (...group) => ({ group, message: "Features do not import each other. Use @/ for the rest." });
 
 export default [
   ...reactConfig,
-  restrict(["src/**/*.{ts,tsx}"], library, reactQuery, service),
-  restrict(["src/{queries,mutations,services,lib}/**/*.ts"], library, reactQuery),
-  restrict(["src/hooks/**/*.ts", "src/App.tsx"], library, service),
-  restrict(["src/features/*/*.{ts,tsx}"], library, reactQuery, service, outside("@/features/**", "../**")),
+  restrict(["src/**/*.{ts,tsx}"], library, icons, reactQuery, service),
+  restrict(["src/{queries,mutations,services,lib}/**/*.ts"], library, icons, reactQuery),
+  restrict(["src/hooks/**/*.ts", "src/App.tsx"], library, icons, service),
+  restrict(
+    ["src/features/*/*.{ts,tsx}"],
+    library,
+    icons,
+    reactQuery,
+    service,
+    outside("@/features/**", "../**"),
+  ),
   restrict(
     ["src/features/*/*/*.{ts,tsx}"],
     library,
+    icons,
     reactQuery,
     service,
     outside("@/features/**", "../../**"),

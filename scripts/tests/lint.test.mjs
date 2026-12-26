@@ -136,7 +136,10 @@ test("web and UI kit: no literal colours, no unescaped HTML", async () => {
     `export const A = ({ x }) => <p ${attributes}>{x}</p>;`,
   ];
   const examples = [
-    ["ok", ...show(`className="bg-card text-muted-foreground border-t-2 ring-1 text-[13px] shadow-sm"`)],
+    [
+      "ok",
+      ...show(`className="bg-card text-muted-foreground border-t-2 ring-1 grid-cols-[1fr_auto] shadow-sm"`),
+    ],
     ["ok", ...show(`style={{ width: x }}`)],
     [
       "ok",
@@ -154,6 +157,62 @@ test("web and UI kit: no literal colours, no unescaped HTML", async () => {
     [SYNTAX, "src/lib/a.ts", `export const show = (element, html) => {\n  element.innerHTML = html;\n};`],
   ];
   await Promise.all([checkRules("frontend/web", examples), checkRules("packages/ui", examples)]);
+});
+
+test("web and UI kit: nothing that looks generated", async () => {
+  const show = (attributes) => [
+    "src/patterns/A.tsx",
+    `export const A = ({ x }) => <p ${attributes}>{x}</p>;`,
+  ];
+  const page = (code) => ["src/patterns/A.tsx", `export const A = () => ${code};`];
+  const fine = "p-4 text-sm w-64 rounded-md font-semibold tracking-tight transition-colors animate-spin";
+  const variants = "min-[480px]:flex has-[>svg]:px-3 [&_svg]:size-4 grid-cols-[1fr_auto]";
+  const examples = [
+    ["ok", ...show(`className="${fine} ${variants}"`)],
+    ...["mt-[13px]", "text-[13px]", "sm:-ml-[7px]", "rounded-t-[3px]", "shadow-[0_0_20px_var(--ring)]"].map(
+      (name) => [SYNTAX, ...show(`className="p-2 ${name}"`)],
+    ),
+    ...[
+      "bg-gradient-to-r",
+      "bg-linear-to-r",
+      "font-bold",
+      "uppercase",
+      "hover:italic",
+      "tracking-widest",
+    ].map((name) => [SYNTAX, ...show(`className="p-2 ${name}"`)]),
+    ...["transition-all", "animate-pulse", "animate-ping"].map((name) => [
+      SYNTAX,
+      ...show(`className="${name}"`),
+    ]),
+    [SYNTAX, ...show("className={`p-2 ${x} uppercase`}")],
+    // Signs and punctuation are no emoji.
+    ["ok", ...page("<p>⋯ … “Saved” → ✓ × © ™</p>")],
+    [SYNTAX, ...page("<p>Saved 🚀</p>")],
+    [SYNTAX, ...page(`<p title="✨ New">New</p>`)],
+    [SYNTAX, "src/lib/a.ts", "export const a = (x: string) => `${x} ⚠️`;"],
+    [SYNTAX, ...page("<p>Saved!</p>")],
+    [SYNTAX, ...page(`<input aria-label="Search" placeholder="Search anything!" />`)],
+    ["ok", ...show("hidden={!x}")],
+    ["ok", ...page("<Button>Create order</Button>")],
+    ["ok", ...page("<StatusBadge>OK</StatusBadge>")],
+    ["ok", ...page(`<Radio label="Yes" />`)],
+    ...["Submit", "OK", " Yes ", "Click here"].map((name) => [SYNTAX, ...page(`<Button>${name}</Button>`)]),
+    ["ok", ...page(`<Link to="/orders/1">View order</Link>`)],
+    ...["Click here", "Read more", " here "].map((name) => [SYNTAX, ...page(`<Link to="/a">${name}</Link>`)]),
+    [SYNTAX, ...page(`<a href="/a">Learn more</a>`)],
+    [SYNTAX, ...page(`<FormActions submitLabel="Submit" />`)],
+    [SYNTAX, ...page(`<ConfirmDialog confirmLabel="Yes" />`)],
+  ];
+  await Promise.all([checkRules("frontend/web", examples), checkRules("packages/ui", examples)]);
+  const use = (from) => [
+    "src/features/orders/A.tsx",
+    `import { Icon } from "${from}";\nexport const a = Icon;`,
+  ];
+  await checkRules("frontend/web", [
+    ["ok", ...use("lucide-react")],
+    [IMPORT, ...use("react-icons/fa")],
+    [IMPORT, ...use("@heroicons/react/24/outline")],
+  ]);
 });
 
 test("files, functions and nesting stay small", async () => {

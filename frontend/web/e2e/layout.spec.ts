@@ -25,7 +25,7 @@ const mockData = async (page: Page) => {
   // scaffold:mocks
 };
 
-/** Accessible, nothing to scroll sideways, and everything you can press is on the screen. */
+/** Accessible, nothing to scroll sideways, everything you can press is on the screen, one main action. */
 const expectGoodLayout = async (page: Page) => {
   await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -33,7 +33,14 @@ const expectGoodLayout = async (page: Page) => {
     const width = document.documentElement.clientWidth;
     // The links of the navigation may scroll, except the one of this page.
     const controls = "a:not(nav a:not([aria-current])), button, input, select, textarea";
+    // A dialog, form or section may have its own main action; otherwise the page has one.
+    const mainActions = new Map<Element, string[]>();
+    for (const button of document.querySelectorAll("[data-slot='button'][data-variant='default']")) {
+      const owner = button.closest("[role='dialog'], [role='alertdialog'], form, section") ?? document.body;
+      mainActions.set(owner, [...(mainActions.get(owner) ?? []), button.textContent ?? ""]);
+    }
     return {
+      mainActions: [...mainActions.values()].filter((names) => names.length > 1),
       sideways: document.documentElement.scrollWidth - width,
       controls: [...document.querySelectorAll(controls)]
         .filter((control) => {
@@ -44,7 +51,7 @@ const expectGoodLayout = async (page: Page) => {
         .map((control) => control.outerHTML),
     };
   });
-  expect(outside).toEqual({ sideways: 0, controls: [] });
+  expect(outside).toEqual({ mainActions: [], sideways: 0, controls: [] });
 };
 
 for (const colorScheme of ["light", "dark"] as const) {
