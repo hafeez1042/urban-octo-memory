@@ -28,7 +28,7 @@ ARG VITE_ENTRA_SCOPE
 RUN [ "$VITE_AUTH_MODE" = dev ] || : "${VITE_ENTRA_TENANT_ID:?}" "${VITE_ENTRA_CLIENT_ID:?}" "${VITE_ENTRA_SCOPE:?}"
 RUN pnpm turbo run build --filter=@frontend/web
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine AS web
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS web
 ENV API_URL=http://api:3000
 COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=web-build /app/frontend/web/dist /usr/share/nginx/html
