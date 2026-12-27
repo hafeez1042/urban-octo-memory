@@ -17,6 +17,8 @@ export const errorHandler: ErrorRequestHandler<unknown, IAPIV1Response<never>> =
     logger.log(isOurFault ? "error" : "warn", "Request failed", details);
   }
 
+  // For the line of this request in the log.
+  res.locals.errorCode = error.code;
   res.status(error.statusCode).json({
     version: "v1",
     success: false,

@@ -30,6 +30,7 @@ describe("configuration", () => {
       DATABASE_SSL: false,
       TRUST_PROXY_HOPS: 0,
       LOG_LEVEL: "info",
+      LOG_KEEP_DAYS: 90,
     });
   });
 
@@ -76,6 +77,8 @@ describe("configuration", () => {
     ["TRUST_PROXY_HOPS", "true"],
     ["RATE_LIMIT_PER_MINUTE", "0"],
     ["LOG_LEVEL", "loud"],
+    ["LOG_KEEP_DAYS", "0"],
+    ["LOG_KEEP_DAYS", "a week"],
     ["NODE_ENV", "prod"],
   ])("refuses %s=%s", (name, value) => {
     expect(problemsOf({ ...LOCAL, [name]: value })).toContain(`${name}:`);

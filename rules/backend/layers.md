@@ -37,3 +37,14 @@ complete(id: string) {
 - Events are dotted and past tense: `order.completed`. `created`, `updated` and `deleted` are automatic. Every event
   gets its audit log entry, in the same transaction. After a commit, `eventBus.subscribe` handlers run.
 - Background jobs open `requestContext.run({ … })` first, so writes have an actor.
+
+## Logging
+
+Requests with their status, refused sign-ins and permissions, every event, errors and crashes are logged for you, to the
+terminal and to `logs/`. In your own code, use `logger` from `@repo/backend/lib/helpers/logger`:
+
+- `info` for what a request does not show: a job started and ended, a file was imported, an email was sent, with ids and counts.
+- `warn` for what went wrong and was handled: a retry, a fallback, a slow or refusing outside service.
+- `error` with `{ error }` for what somebody has to look at. Never catch an error without logging it or throwing it on.
+- A change of data is logged through its event, so publish one for every business action.
+- A fixed message and the details as fields: `logger.info("Orders imported", { count })`. Never a body, token or name.

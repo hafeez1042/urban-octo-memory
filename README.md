@@ -22,6 +22,20 @@ web app. For the database, change `127.0.0.1:5432` in `docker-compose.yml` and t
 
 New entity with API, screens and tests: `pnpm scaffold Order` (`--cursor` for very large tables).
 
+## Logs
+
+The API writes to the terminal and to `logs/`, one file a day, with `pnpm dev` as well as in Docker. Files are deleted
+after 90 days: change `LOG_KEEP_DAYS` in `services/core/.env`, or in `docker-compose.yml` for Docker.
+
+| File | Holds |
+|---|---|
+| `app-<day>.log` | everything the API does: requests, refused sign-ins, changes, warnings, errors, start and stop |
+| `error-<day>.log` | only the errors, with their cause |
+| `audit-<day>.log` | who changed what, also in the table `audit_logs` |
+| `web-`, `postgres-`, `migrate-<day>.log` | the web server, the database and its migrations, in Docker only |
+
+Lines of one request have the same `requestId`. Its response has it too, as `X-Request-Id`.
+
 ## Check
 
 ```sh

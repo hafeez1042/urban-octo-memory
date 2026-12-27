@@ -189,7 +189,10 @@ describe("our own errors", () => {
     const response = await failWith(error);
     expect(response.status).toBe(409);
     expect(response.body).toMatchObject({ message: "Already paid", errors: ["Invoice 7"] });
-    expect(logs.entries().filter((entry) => entry.level !== "info")).toEqual([]);
+    const warnings = logs.entries().filter((entry) => entry.level !== "info");
+    expect(warnings).toEqual([
+      expect.objectContaining({ level: "warn", message: "request", status: 409, code: "conflict" }),
+    ]);
   });
 
   it("leave a record that is not there as 404", async () => {

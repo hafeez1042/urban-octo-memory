@@ -1,12 +1,17 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import fs from "node:fs";
 import { createServer, get, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, inject, it } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, describe, expect, inject, it } from "vitest";
 import { sequelize } from "../../src/config/database";
 import { devToken } from "../helpers/client";
 
 const START = ["--require", "ts-node/register/transpile-only", "src/server.ts"];
 const isWindows = process.platform === "win32";
+const LOG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "server-logs-"));
+afterAll(() => fs.rmSync(LOG_DIR, { recursive: true, force: true }));
 const children = new Set<ChildProcess>();
 const servers = new Set<Server>();
 afterEach(() => {
@@ -24,9 +29,23 @@ const takePort = async (isFreed: boolean) => {
   return port;
 };
 
-const start = (settings: Record<string, string>) => {
-  const env = { ...process.env, DATABASE_URL: inject("databaseUrl"), LOG_LEVEL: "info", ...settings };
-  const child = spawn(process.execPath, START, { env });
+/** What is in the files whose names start with `name`. */
+const readLogs = (name: string) =>
+  fs
+    .readdirSync(LOG_DIR)
+    .filter((file) => file.startsWith(name))
+    .map((file) => fs.readFileSync(path.join(LOG_DIR, file), "utf8"))
+    .join("");
+
+const start = (settings: Record<string, string>, options: string[] = []) => {
+  const env = {
+    ...process.env,
+    DATABASE_URL: inject("databaseUrl"),
+    LOG_LEVEL: "info",
+    LOG_DIR,
+    ...settings,
+  };
+  const child = spawn(process.execPath, [...options, ...START], { env });
   children.add(child);
   let output = "";
   child.stdout.on("data", (chunk) => void (output += chunk));
@@ -88,7 +107,34 @@ describe("the server", () => {
     expect(await server.ended).toBe(1);
     expect(server.output()).toContain("Startup failed");
     expect(server.output()).toContain("EADDRINUSE");
+    expect(readLogs("error-")).toContain("EADDRINUSE");
   }, 30_000);
+
+  it.each([
+    ["an error nobody caught", 'throw new Error("boom")'],
+    ["a promise nobody waited for", 'void Promise.reject(new Error("boom"))'],
+  ])(
+    "writes down why it crashed: %s",
+    async (name, crash) => {
+      const file = path.join(LOG_DIR, "crash.cjs");
+      const why = `boom, ${name}`;
+      // Once it has started, as code in a timer would.
+      fs.writeFileSync(
+        file,
+        `const { stdout } = process;
+        const write = stdout.write.bind(stdout);
+        stdout.write = (text, ...rest) => {
+          if (String(text).includes("API listening")) setTimeout(() => { ${crash.replace("boom", why)} });
+          return write(text, ...rest);
+        };`,
+      );
+      const server = start({ PORT: String(await takePort(true)) }, ["--require", file]);
+      expect(await server.ended).toBe(1);
+      expect(server.output()).toContain("API listening");
+      for (const log of ["app-", "error-"]) expect(readLogs(log)).toContain(why);
+    },
+    30_000,
+  );
 
   it("does not start without its database, and keeps the password to itself", async () => {
     const DATABASE_URL = `postgres://app:hunter2@127.0.0.1:${await takePort(true)}/app`;
