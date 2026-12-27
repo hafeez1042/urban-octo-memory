@@ -34,13 +34,13 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^5.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^10.17.0",
     "jsdom": "^31.3.0",
     "playwright-core": "1.66.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }

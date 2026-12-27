@@ -7,6 +7,9 @@ updates:
       # Its parts only work in the same version: otherwise the coverage is 0% and nothing fails.
       vitest:
         patterns: [vitest, "@vitest/*"]
+      # A new plugin needs the new Vite.
+      vite:
+        patterns: [vite, "@vitejs/*"]
       minor-and-patch:
         update-types: [minor, patch]
     ignore:

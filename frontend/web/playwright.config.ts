@@ -8,8 +8,10 @@ const isCI = Boolean(process.env.CI);
 /** Not in `dist`: a build with development sign-in must never be the one that is deployed. */
 const serve = (name: string, port: number, env: Record<string, string>) => {
   const outDir = `node_modules/.e2e/${name}`;
+  // Vite allows one at a time, unless told that two are meant.
+  const vite = (command: string) => `pnpm exec vite ${command} --outDir ${outDir} --bypass-lock`;
   return {
-    command: `pnpm exec vite build --outDir ${outDir} && pnpm exec vite preview --config e2e/preview.config.ts --outDir ${outDir} --port ${port} --strictPort`,
+    command: `${vite("build")} && ${vite("preview")} --config e2e/preview.config.ts --port ${port} --strictPort`,
     env,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,

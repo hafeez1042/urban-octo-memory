@@ -2,7 +2,7 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { readDevPorts } from "./devPorts";
+import { readDevPorts } from "./devPorts.ts";
 
 const ports = readDevPorts(path.resolve(import.meta.dirname, "../../services/core/.env"), process.env);
 
