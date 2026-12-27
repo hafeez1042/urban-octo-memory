@@ -5,7 +5,7 @@ Express API, React web app and PostgreSQL in one repository, set up to be built 
 
 ## Start
 
-Needs Node 22.18+ and pnpm 9.
+Needs Node 24 and pnpm 9.
 
 ```sh
 pnpm install

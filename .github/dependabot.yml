@@ -4,11 +4,22 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups:
+      # Its parts only work in the same version: otherwise the coverage is 0% and nothing fails.
+      vitest:
+        patterns: [vitest, "@vitest/*"]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Until typescript-eslint supports it.
+      - dependency-name: typescript
+        versions: [">=6.1"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # Changed by hand, together with .nvmrc, package.json and the pipelines.
+      - dependency-name: node
+        versions: [">=25"]
