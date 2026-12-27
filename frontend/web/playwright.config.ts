@@ -5,11 +5,14 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 const ENTRA_PORT = PORT + 1;
 const isCI = Boolean(process.env.CI);
 
-/** Not in `dist`: a build with development sign-in must never be the one that is deployed. */
+/**
+ * Not in `dist`: a build with development sign-in must never be the one that is deployed.
+ * `--bypass-lock`: two servers of this project run side by side here, which Vite otherwise refuses.
+ */
 const serve = (name: string, port: number, env: Record<string, string>) => {
   const outDir = `node_modules/.e2e/${name}`;
   return {
-    command: `pnpm exec vite build --outDir ${outDir} && pnpm exec vite preview --config e2e/preview.config.ts --outDir ${outDir} --port ${port} --strictPort`,
+    command: `pnpm exec vite build --outDir ${outDir} && pnpm exec vite preview --config e2e/preview.config.ts --outDir ${outDir} --port ${port} --strictPort --bypass-lock`,
     env,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
